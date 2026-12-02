@@ -13,6 +13,7 @@ import (
 	"github.com/rabizd/alumni/internal/model"
 	"github.com/rabizd/alumni/internal/routes"
 	"github.com/rabizd/alumni/internal/service/mail"
+	"github.com/rabizd/alumni/internal/service/photo"
 )
 
 // main only wires things together: the routes package maps every URL to its
@@ -35,6 +36,9 @@ func main() {
 
 	if err := mail.Setup(); err != nil {
 		log.Fatalf("mail: %v", err)
+	}
+	if err := photo.Setup(); err != nil {
+		log.Fatalf("photo: %v", err)
 	}
 
 	mux := http.NewServeMux()

@@ -23,12 +23,15 @@ services:
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+      # Profile photos on Cloudinary (outside service). An empty file: upload is off.
+      CLOUDINARY_URL_FILE: /run/secrets/cloudinary_url
     volumes:
       - ./logs:/app/logs # logs/error.log shows up next to the code
     secrets:
       - db_password
       - mailtrap_api_token
       - smtp_password
+      - cloudinary_url
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -119,6 +122,9 @@ secrets:
   # the Gmail app password; an empty file is fine when SMTP_HOST is empty
   smtp_password:
     file: ./secrets/smtp_password.txt
+  # cloudinary://API_KEY:API_SECRET@CLOUD_NAME; an empty file turns photo upload off
+  cloudinary_url:
+    file: ./secrets/cloudinary_url.txt
 
 volumes:
   db-data:

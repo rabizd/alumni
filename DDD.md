@@ -74,6 +74,7 @@ erDiagram
         BOOLEAN prep_exempt
         TEXT password_hash
         TEXT role
+        TEXT photo_url
     }
     announcements {
         SERIAL id PK
@@ -158,6 +159,7 @@ One account on the network. Model: `internal/model/user.go` · API: `/api/users`
 | `prep_exempt` | `BOOLEAN` | no | `false` | `prepExempt` | exempt from the English prep year |
 | `password_hash` | `TEXT` | no | `''` | — (never sent) | bcrypt hash of the password set on `/register`; `''` for users created any other way |
 | `role` | `TEXT` | no | `'member'` | `role` (read-only) | `member` (not verified yet), `graduate` (verified), `admin`; a `CHECK` constraint refuses any other value. Changed only by `POST /users/{id}/role` |
+| `photo_url` | `TEXT` | no | `''` | — | https address of the profile photo on Cloudinary (`alumni/users/{id}`); `''` when there is none. Set by `POST /me/photo`, cleared by `POST /me/photo/delete` |
 
 ### announcements
 
@@ -275,6 +277,7 @@ The tables are not created by hand: each change to the schema is a numbered migr
 | 7 | `add_users_role` | adds `users.role`, `'member'` for every existing row | drops the column |
 | 8 | `create_sessions` | creates `sessions` with its foreign key to `users` | drops `sessions` |
 | 9 | `create_password_resets` | creates `password_resets` with its foreign key to `users` | drops `password_resets` |
+| 10 | `add_users_photo` | adds `users.photo_url`, `''` for every existing row | drops the column |
 
 Postgres keeps a one-row table, `schema_migrations`, with the number of the last migration
 applied (`version`) and whether one failed halfway (`dirty`). `migrate up` compares it with the

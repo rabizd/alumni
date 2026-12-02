@@ -15,6 +15,33 @@
   <a class="btn" href="/users/{{.User.ID}}/edit">Bilgilerimi düzenle</a>
 </div>
 
+<section class="add" id="photo">
+  <h2>Profil fotoğrafı</h2>
+  {{if .PhotoMessage}}<p class="{{if .PhotoOK}}notice{{else}}error{{end}}">{{.PhotoMessage}}</p>{{end}}
+  {{if .PhotoURL}}
+  <img src="{{.PhotoURL}}" alt="{{.User.Name}} profil fotoğrafı" width="160" height="160" style="border-radius:50%; object-fit:cover; display:block; margin:0 0 16px;">
+  {{else}}
+  <p class="muted">Henüz fotoğrafın yok.</p>
+  {{end}}
+  {{if .PhotoOn}}
+  <form method="post" action="/me/photo" enctype="multipart/form-data">
+    <label for="photo-file">{{if .PhotoURL}}Yeni fotoğraf{{else}}Fotoğraf seç{{end}} (JPG, PNG veya WebP, en fazla 5 MB)</label>
+    <input type="file" id="photo-file" name="photo" accept="image/jpeg,image/png,image/webp" required>
+    <div class="row">
+      <button type="submit">Yükle</button>
+    </div>
+  </form>
+  {{if .PhotoURL}}
+  <form method="post" action="/me/photo/delete" onsubmit="return confirm('Fotoğrafın kaldırılsın mı?')">
+    <button class="ghost" type="submit">Fotoğrafı kaldır</button>
+  </form>
+  {{end}}
+  <p class="muted">Fotoğraf Cloudinary'de saklanır ve yüzüne göre 400×400 kırpılır.</p>
+  {{else}}
+  <p class="muted">Fotoğraf yükleme şu an kapalı.</p>
+  {{end}}
+</section>
+
 {{if not (.User.HasRole "graduate")}}
 <section class="add">
   <h2>Doğrulama bekleniyor</h2>

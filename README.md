@@ -103,6 +103,7 @@ The difference from a public social network is the door: **everyone in the feed 
 | **Database** | [PostgreSQL](https://www.postgresql.org) | Relational integrity for graduates, departments, and employment records; full-text search built in, so no separate search engine is needed early on |
 | **Cache & sessions** | [Redis](https://redis.io) | Session storage, cached search results, and rate limiting — all read constantly and changed rarely |
 | **API** | REST (JSON) | Simple, predictable, and easy for any frontend to consume |
+| **Photos** | [Cloudinary](https://cloudinary.com) | Stores profile photos, crops them around the face and serves them from its CDN; the free plan is enough for a class project |
 | **Mail** | [Mailtrap](https://mailtrap.io) Email API | Sends the app's mails; the free plan is enough for a class project, and its log shows every mail sent |
 | **Containerization** | Docker & Docker Compose | One command brings Postgres and Redis up locally, identically on every machine |
 
@@ -158,7 +159,9 @@ so they survive a restart and `docker compose down`.
 | `POST /users/{id}` | saves the edit form, then redirects to `/users/{id}` |
 | `POST /users/{id}/delete` | removes the user, then redirects to `/users` |
 | `POST /users/{id}/role` | sets the user's role (`member`, `graduate` or `admin`; anything else is `400`), then redirects to `/users/{id}`. Admin only |
-| `GET /me` | the signed-in user's own page (*Hesabım*, the name in the menu): profile, own job postings, applications received on them (with a status form), own applications and their status. A member sees a "verification pending" note instead. Everything is read with the id from the session, so nobody can open someone else's |
+| `GET /me` | the signed-in user's own page (*Hesabım*, the name in the menu): profile, own job postings, applications received on them (with a status form), own applications and their status. A member sees a "verification pending" note instead. Everything is read with the id from the session, so nobody can open someone else's. Also has the *Profil fotoğrafı* section |
+| `POST /me/photo` | signed-in users: uploads the file in `photo` (JPG, PNG or WebP, at most 5 MB) to Cloudinary as the user's profile photo, then redirects (`303`) to `/me?photo=ok`; a wrong type, a too-big file, a Cloudinary error or upload being off redirect with `bad-type`, `too-big`, `failed` or `off` and `/me` shows the reason |
+| `POST /me/photo/delete` | signed-in users: deletes the photo on Cloudinary and from the user, then redirects to `/me?photo=removed` |
 | `GET /admin` | admin panel (admins only): users per role and other counts; every user with a role form and a delete button; job postings and announcements with edit and delete. Its forms post to the routes below with `back=/admin`, so each change returns to the panel |
 | `POST /admin/mail-test` | admins only: sends a test mail to the address in `to` and shows on the panel whether it went out, or the mail service's error (`400` for a bad address, `502` when sending fails) |
 | `GET /login` | HTML sign-in form (email and password) |
@@ -327,6 +330,10 @@ role, own job postings, applications received on them (with a status form) and o
 applications with their status. It reads the user's id from the session, never from the URL.
 A member sees a "verification pending" note instead.
 
+Its *Profil fotoğrafı* section uploads, replaces or removes the user's own photo (see
+[Profile photos with Cloudinary](#profile-photos-with-cloudinary)). The photo shows only there for
+now; the main page's "Ağımızdan yüzler" strip comes later, and only for graduates who opt in.
+
 ### The admin panel and the first admin
 
 `/admin` (*Yönetim*, admins only): users per role and other counts, every user with a role form
@@ -424,6 +431,7 @@ cp .env.example .env                                  # settings: ports, databas
 echo "pick-any-password" > secrets/db_password.txt   # the database password
 touch secrets/mailtrap_api_token.txt                  # Mailtrap API token; empty = mails only logged
 touch secrets/smtp_password.txt                       # Gmail app password; empty = Gmail not used
+touch secrets/cloudinary_url.txt                      # Cloudinary URL; empty = photo upload off
 docker compose up --build -d
 docker compose run --rm seed                          # fill the empty tables with sample data
 ```
@@ -432,7 +440,7 @@ Then open <http://localhost:8080/main>. Compose starts `db` (PostgreSQL), runs `
 create the tables, then starts `app` (the Go server). The tables start empty; `seed` fills them
 (see [Factories and seeding](#factories-and-seeding)).
 
-`.env`, `secrets/db_password.txt`, `secrets/mailtrap_api_token.txt` and `secrets/smtp_password.txt` must exist before the first `docker compose up`, otherwise
+`.env`, `secrets/db_password.txt`, `secrets/mailtrap_api_token.txt`, `secrets/smtp_password.txt` and `secrets/cloudinary_url.txt` must exist before the first `docker compose up`, otherwise
 Compose stops with an error that names what is missing. Neither file is committed. The password is set when the database is created for the first time;
 changing the file later does not change it (run `docker compose down -v` to start over).
 
@@ -642,6 +650,7 @@ alumni/
 │   │
 │   ├── service/                # OUTSIDE SERVICES: systems the app talks to but does not run
 │   │   └── mail/               #   mail.go (Mailer, Send, SendLater, Setup), mailtrap.go (Mailtrap API), smtp.go (Gmail), log.go (prints instead)
+│   │   └── photo/              #   photo.go: profile photos on Cloudinary (Setup, Upload, Delete)
 │   │
 │   ├── seed/                   # FACTORIES + SEEDER
 │   │   ├── factory.go          #   random valid User / Announcement / Alumni
@@ -781,6 +790,25 @@ When a mail is sent:
 | someone applies to a posting | the posting's owner | "a new application for *title*" | planned |
 | an admin uses *Mail testi* on `/admin` | the address in the form | a short test mail | done |
 
+#### Profile photos with Cloudinary
+
+The second outside service. A user's profile photo is not kept on our server: it goes to
+[Cloudinary](https://cloudinary.com) with the official Go client (`github.com/cloudinary/cloudinary-go/v2`),
+and the app stores only its https address in `users.photo_url`.
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| `Setup`, `Enabled` | `internal/service/photo/photo.go` | reads the Cloudinary URL from the secret file at startup (called in `cmd/api/main.go`); an empty file turns upload off and `/me` says so |
+| `Upload` | same file | sends the image as `alumni/users/{id}`, so a new photo replaces the old one. Cloudinary crops it to 400×400 around the face (`c_fill,g_face`) and compresses it (`q_auto`) on arrival; only `jpg`, `png`, `webp` are allowed |
+| `Delete` | same file | removes `alumni/users/{id}` on Cloudinary |
+| Controller | `internal/controller/photo_controller.go` | checks the file is at most 5 MB and really an image (by its first bytes, not its name), uploads, saves the address, then redirects back to `/me` |
+
+| Setting | Where | Default |
+| --- | --- | --- |
+| Cloudinary URL, `cloudinary://API_KEY:API_SECRET@CLOUD_NAME` | `secrets/cloudinary_url.txt` (a Compose secret, never committed). Copied from the Cloudinary dashboard (*API Keys*) | empty → upload off |
+
+Not done yet: deleting a user does not delete their photo on Cloudinary.
+
 ### The same thing, layer by layer
 
 | Layer | Folder | What it contains | What it must not do |
@@ -788,7 +816,7 @@ When a mail is sent:
 | **Model** | `internal/model` | Structs (`User`, `UserPatch`, `Alumni`, `Health`), their `Validate()` rules (trimming spaces, required fields, the PATCH checks), and stores that run the SQL queries. The database assigns ids; a request body never does. | Touch `http.Request`, write a response, or know about HTML |
 | **View** | `internal/view` | `HTML()` for pages, `JSON()` for API bodies, `OpenAPI()` for the spec, plus the templates and `openapi.json` | Check input or read and change the stores |
 | **Controller** | `internal/controller` | One function per route; the two user controllers are structs whose methods are the CRUD actions. It returns `400` on bad input, `404` on a missing id and `500` when the database fails (the real error goes to the log), and otherwise calls the model and then a view. | Hold data itself, or build HTML or JSON by hand |
-| **Outside services** | `internal/service` | One folder per outside system, starting with `mail/`: an interface, a real implementation (Mailtrap) and a development one (log) | Be called by the model or the view, or fail a request just because the outside system is down |
+| **Outside services** | `internal/service` | One folder per outside system: `mail/` (an interface, Mailtrap and Gmail implementations, a log one for development) and `photo/` (Cloudinary) | Be called by the model or the view, or fail a request just because the outside system is down |
 
 ### The User model: CRUD on PostgreSQL
 
@@ -916,7 +944,8 @@ stopped. Try it with `docker compose stop db`, then `docker compose start db`.
 - [ ] Follows, reactions, and comments
 - [ ] Faculty / department circles and class-year pages
 - [x] Job & internship board: postings, applications (`/job-postings`, `/applications`)
-- [ ] "Ağımızdan yüzler" on the main page: a strip of graduates' profile photos, like Stanford's alumni site. Only graduates who opt in, so it needs sign-in and photo upload first
+- [x] Profile photo upload on `/me` (Cloudinary)
+- [ ] "Ağımızdan yüzler" on the main page: a strip of graduates' profile photos, like Stanford's alumni site. Only graduates who opt in
 - [ ] Direct messaging
 - [ ] Reporting and moderation queue
 
