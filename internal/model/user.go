@@ -258,3 +258,19 @@ func roleRank(r string) int {
 	}
 	return 0
 }
+
+// PhotoURL returns the address of the user's profile photo, '' when there is none.
+func (s *UserStore) PhotoURL(id int) (string, error) {
+	var url string
+	err := db.QueryRow(context.Background(), "SELECT photo_url FROM users WHERE id = $1", id).Scan(&url)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return url, err
+}
+
+// SetPhotoURL saves the address of the user's profile photo; '' removes it.
+func (s *UserStore) SetPhotoURL(id int, url string) error {
+	_, err := db.Exec(context.Background(), "UPDATE users SET photo_url = $1 WHERE id = $2", url, id)
+	return err
+}

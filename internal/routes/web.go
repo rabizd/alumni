@@ -47,6 +47,8 @@ func Web(mux *http.ServeMux) {
 
 	// The signed-in user's own page: profile, postings, sent and received applications.
 	mux.HandleFunc("GET /me", middleware.RequireRole(model.RoleMember, controller.MeController{}.Show))
+	mux.HandleFunc("POST /me/photo", middleware.RequireRole(model.RoleMember, controller.MeController{}.UploadPhoto))
+	mux.HandleFunc("POST /me/photo/delete", middleware.RequireRole(model.RoleMember, controller.MeController{}.DeletePhoto))
 
 	// Admin panel: counts, roles, and delete buttons for users, postings and announcements.
 	mux.HandleFunc("GET /admin", middleware.RequireRole(model.RoleAdmin, controller.AdminController{}.Index))

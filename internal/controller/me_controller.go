@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/rabizd/alumni/internal/model"
+	"github.com/rabizd/alumni/internal/service/photo"
 	"github.com/rabizd/alumni/internal/view"
 )
 
@@ -20,6 +21,13 @@ type mePage struct {
 	// to the user's postings.
 	Sent, Received []applicationRow
 	Statuses       []string
+
+	// the profile photo: its address, whether upload is on, and the note
+	// after an upload (photoMessages)
+	PhotoURL     string
+	PhotoOn      bool
+	PhotoMessage string
+	PhotoOK      bool
 }
 
 // Show: GET /me -> profile, own postings, sent and received applications
@@ -51,7 +59,16 @@ func (MeController) Show(w http.ResponseWriter, r *http.Request) {
 		titles[p.ID] = p.Title
 	}
 
-	page := mePage{User: me, Postings: postings, Statuses: model.ApplicationStatuses}
+	photoURL, err := model.Users.PhotoURL(me.ID)
+	if err != nil {
+		dbError(w, err)
+		return
+	}
+	code := r.URL.Query().Get("photo")
+
+	page := mePage{User: me, Postings: postings, Statuses: model.ApplicationStatuses,
+		PhotoURL: photoURL, PhotoOn: photo.Enabled(),
+		PhotoMessage: photoMessages[code], PhotoOK: code == "ok" || code == "removed"}
 	for _, a := range sent {
 		page.Sent = append(page.Sent, applicationRow{Application: a, Applicant: me.Name, PostingTitle: titles[a.JobPostingID]})
 	}
