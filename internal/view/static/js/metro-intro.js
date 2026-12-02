@@ -6,6 +6,7 @@
  *   window.METRO_INTRO_CONFIG = {
  *     siteName: 'MEZUNLAR AĞI',      // son karttaki site adı
  *     title: 'HOŞ GELDİN, MEZUN!',   // son karttaki başlık
+ *     from: 'halic',                 // 'halic' (köprü manzarası) veya 'yenikapi'
  *     oncePerSession: true,          // aynı sekmede bir kez göster
  *     speed: 1,                      // 1.3 → %30 daha hızlı
  *     respectReducedMotion: true,    // "hareketi azalt" açıksa gösterme
@@ -21,11 +22,12 @@
   const CFG = Object.assign({
     siteName: 'MEZUNLAR AĞI',
     title: 'HOŞ GELDİN, MEZUN!',
+    from: 'halic',          // 'halic' veya 'yenikapi'
     speed: 1,
     oncePerSession: false,
     autostart: true,
     respectReducedMotion: true,
-    names: null,                       // mezun adları: LED tabelalarda kayar
+    names: null,            // mezun adları: LED tabelalarda kayar
     onEnd: null,
   }, window.METRO_INTRO_CONFIG || {});
 
@@ -42,6 +44,14 @@
   const easeInOut = k => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
   const easeOutBack = k => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2); };
   const rnd = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  const FROM_HALIC = CFG.from !== 'yenikapi';
+  const ROUTE = FROM_HALIC
+    ? { start: 'HALİÇ', header: 'HACIOSMAN - YENİKAPI', target: 3,
+        stations: [['TAKSİM', 40], ['ŞİŞHANE', 100], ['HALİÇ', 160], ['VEZNECİLER', 220], ['YENİKAPI', 280]] }
+    : { start: 'YENİKAPI', header: 'YENİKAPI - HACIOSMAN', target: 1,
+        stations: [['YENİKAPI', 40], ['VEZNECİLER', 100], ['HALİÇ', 160], ['ŞİŞHANE', 220], ['TAKSİM', 280]] };
+  const TRAIN_IN = FROM_HALIC ? 1.4 : 0.6; // trenin perona girdiği an
+  let VIEW_END = -Infinity;                 // vagon camında manzaranın bittiği nokta
   const walkFrame = t => ['a', 'idle', 'b', 'idle'][Math.floor(t * 7) % 4];
 
   // ---------- 3x5 piksel font (Türkçe karakterli) ----------
@@ -281,7 +291,7 @@
   const LED_MSG = (Array.isArray(CFG.names) && CFG.names.length
     ? 'MEZUNLARIMIZ - ' + CFG.names.join(' - ') + ' - '
     : 'MEZUNLAR AĞINA HOŞ GELDİNİZ - ');
-  const LED_W = textW(LED_MSG, 1) + 3 * 1; // sondaki boşluk dahil bir tur
+  const LED_W = textW(LED_MSG, 1) + 3; // sondaki boşluk dahil bir tur
   function ledBoard(x, y, w, h) {
     r(x - 1, y - 1, w + 2, h + 2, '#55595f');
     r(x, y, w, h, '#0a0a0a');
@@ -327,6 +337,79 @@
     r(x, 6, w, 14, '#1d3557'); r(x, 6, w, 1, '#36507a'); r(x, 19, w, 1, '#0f1f36');
     r(x + 4, 9, 14, 8, '#1f9a4a'); text('M2', x + 11, 11, 1, '#fff', 'center');
     text(name, x + 22, 11, 1, '#fff');
+  }
+
+  // ---------- Haliç köprüsü manzarası ----------
+  const SKY = [[0, '#28284f'], [14, '#3d3263'], [28, '#6a3f78'], [42, '#a3507a'], [56, '#d8705f'], [70, '#f19a55'], [84, '#f8c873']];
+  const SIL = '#3a2c48', SIL2 = '#2f2340', LIT = '#ffcf6e';
+  function semi(cx, by, rad, c) { for (let dy = 0; dy < rad; dy++) { const w = Math.round(Math.sqrt(rad * rad - dy * dy)); r(cx - w, by - dy - 1, w * 2, 1, c); } }
+  function minaret(x, top, base, c) { r(x, top, 2, base - top, c); r(x - 1, top + 6, 4, 1, c); r(x - 1, top + 12, 4, 1, c); r(x, top - 3, 1, 3, c); r(x + 1, top - 2, 1, 2, c); }
+  function drawHalicView(t) {
+    for (let y = 0; y < 100; y++) {
+      let c = SKY[0][1], nx = null;
+      for (let i = 0; i < SKY.length; i++) if (y >= SKY[i][0]) { c = SKY[i][1]; nx = SKY[i + 1]; }
+      r(0, y, W, 1, c);
+      if (nx && nx[0] - y > 0 && nx[0] - y <= 2) for (let x = y % 2; x < W; x += 2) r(x, y, 1, 1, nx[1]);
+    }
+    for (let dy = -11; dy <= 11; dy++) { const w = Math.round(Math.sqrt(121 - dy * dy)); r(226 - w, 86 + dy, w * 2, 1, '#fff0b8'); }
+    for (let i = 0; i < 5; i++) {
+      const x = (rnd(i) * W + t * (8 + i * 3)) % (W + 20) - 10, y = 30 + rnd(i + 5) * 26 + Math.sin(t * 2 + i) * 2;
+      const f = Math.floor(t * 6 + i) % 2;
+      r(x - 2, y - f, 2, 1, '#ffffff'); r(x, y, 1, 1, '#ffffff'); r(x + 1, y - f, 2, 1, '#ffffff');
+    }
+    // Beyoğlu yamacı + Galata Kulesi
+    for (let x = 0; x < 160; x++) {
+      const top = Math.round(80 + 5 * Math.sin(x / 23) + (x > 120 ? (x - 120) * 0.45 : 0));
+      r(x, top, 1, 101 - top, SIL);
+      if (rnd(x * 3.1) > 0.55) { const bh = 2 + Math.floor(rnd(x * 7.7) * 7); r(x, top - bh, 1, bh, SIL); }
+      if (rnd(x * 5.3) > 0.9) r(x, top + 3 + Math.floor(rnd(x) * 12), 1, 1, LIT);
+    }
+    r(58, 52, 9, 30, SIL); r(56, 57, 13, 2, SIL);
+    for (let i = 0; i < 10; i++) { const w = 1 + i; r(62.5 - w / 2, 42 + i, w, 1, SIL); }
+    r(60, 61, 1, 2, LIT); r(64, 61, 1, 2, LIT); r(62, 68, 1, 2, LIT);
+    // Tarihi yarımada: Süleymaniye + Yeni Cami
+    for (let x = 160; x < W; x++) {
+      const top = Math.round(84 - (x - 160) * 0.06 + 3 * Math.sin(x / 17));
+      r(x, top, 1, 101 - top, SIL);
+      if (rnd(x * 2.3) > 0.6) { const bh = 2 + Math.floor(rnd(x * 4.1) * 5); r(x, top - bh, 1, bh, SIL); }
+      if (rnd(x * 6.7) > 0.9) r(x, top + 3 + Math.floor(rnd(x + 1) * 10), 1, 1, LIT);
+    }
+    r(248, 70, 29, 10, SIL2); semi(262, 70, 13, SIL2); r(261, 53, 2, 4, SIL2);
+    semi(246, 76, 7, SIL2); semi(278, 76, 7, SIL2); semi(240, 80, 4, SIL2); semi(284, 80, 4, SIL2);
+    minaret(234, 42, 80, SIL2); minaret(240, 50, 80, SIL2); minaret(284, 50, 80, SIL2); minaret(290, 42, 80, SIL2);
+    r(186, 88, 22, 12, SIL2); semi(197, 88, 8, SIL2); semi(188, 92, 4, SIL2); semi(206, 92, 4, SIL2);
+    minaret(181, 68, 98, SIL2); minaret(212, 68, 98, SIL2);
+    // su, Galata Köprüsü, vapur
+    r(0, 100, W, 24, '#3d3f74');
+    r(110, 100, 110, 2, '#2a2038'); for (let x = 114; x < 220; x += 12) r(x, 102, 2, 3, '#2a2038');
+    for (let i = 0; i < 14; i++) {
+      const y = 104 + Math.floor(rnd(i) * 19), x = ((rnd(i + 3) * W + t * 6 * (i % 3 + 1)) % W);
+      r(x, y, 6 + Math.floor(rnd(i + 9) * 10), 1, '#565a95');
+    }
+    for (let y = 102; y < 124; y++) {
+      const spread = 4 + (y - 102) * 0.7;
+      const x = 226 + (rnd(y * 7 + Math.floor(t * 6)) - 0.5) * spread * 2;
+      r(x, y, 3, 1, '#f8d27f');
+    }
+    const fx = ((40 + t * 9) % (W + 40)) - 20;
+    r(fx, 112, 18, 3, '#f4f1e8'); r(fx + 1, 115, 16, 1, '#2a2038'); r(fx + 3, 108, 11, 4, '#f4f1e8');
+    r(fx + 4, 109, 9, 1, '#2a3a58'); r(fx + 8, 104, 2, 4, '#1b1b22'); r(fx + 8, 105, 2, 1, '#f2c230');
+    // köprünün beyaz pilonu ve askı kabloları
+    r(298, 0, 4, 112, '#eef1f4'); r(301, 0, 1, 112, '#c4cad1');
+    for (let i = 0; i < 4; i++) {
+      const y0 = 6 + i * 8, x1 = 150 + i * 30;
+      const n = 298 - x1;
+      for (let k = 0; k < n; k++) r(298 - k, y0 + Math.round(k * (112 - y0) / n), 1, 1, 'rgba(223,227,232,0.5)');
+    }
+    // istasyon çatısı
+    r(0, 0, W, 8, '#e9ecef'); r(0, 8, W, 2, '#b7bec6');
+    for (let x = 3; x < W; x += 6) r(x, 0, 1, 8, '#cfd5db');
+    r(20, 10, 1, 3, '#555'); r(80, 10, 1, 3, '#555'); ledBoard(8, 13, 84, 11);
+    // korkuluk + ray yatağı
+    r(0, 112, W, 12, 'rgba(169,196,214,0.28)'); r(0, 112, W, 2, '#e8ecef');
+    for (let x = 0; x < W; x += 24) r(x, 112, 2, 12, '#d0d6db');
+    r(0, 124, W, 16, '#25221e'); r(0, 124, W, 1, '#3a3630');
+    r(0, 131, W, 1, '#8a847b'); r(0, 136, W, 1, '#6c665e');
   }
 
   // ---------- tren ----------
@@ -397,7 +480,22 @@
   }
 
   // ---------- vagon içi ----------
+  function viewColumn(sx, wy, wh, off) {
+    const vx = Math.floor(sx + off * 0.12), hz = wy + Math.floor(wh * 0.55);
+    const a = Math.floor(wh * 0.2);
+    r(sx, wy, 1, a, '#6a3f78'); r(sx, wy + a, 1, a, '#d8705f'); r(sx, wy + 2 * a, 1, hz - wy - 2 * a, '#f3a65a');
+    const sh = 4 + Math.floor(3 * Math.sin(vx / 13) + 2 * Math.sin(vx / 5.3));
+    r(sx, hz - sh, 1, sh, SIL);
+    const m = ((vx % 61) + 61) % 61;
+    if (m === 0 || m === 9) r(sx, hz - sh - 10, 1, 10, SIL);
+    if (m >= 2 && m <= 7) { const d = 4 - Math.abs(m - 4.5); r(sx, hz - sh - d, 1, d, SIL); }
+    r(sx, hz, 1, wy + wh - hz, '#3d3f74');
+    if (rnd(vx * 3 + Math.floor(off / 30)) > 0.82) r(sx, hz + 2 + Math.floor(rnd(vx) * (wy + wh - hz - 3)), 1, 1, '#f8c873');
+    r(sx, wy + wh - 6, 1, 1, '#e8ecef');
+    if (((Math.floor(sx + off) % 46) + 46) % 46 < 2) r(sx, wy, 1, wh, '#e8ecef');
+  }
   function outsideColumn(sx, wy, wh, wx, speed, W0, S0) {
+    if (wx < VIEW_END) { viewColumn(sx, wy, wh, wx - sx); return; }
     if (wx >= W0) {
       r(sx, wy, 1, wh, '#d9d3c2');
       for (const gy of [12, 24, 36]) if (gy < wh) r(sx, wy + gy, 1, 1, '#c3bca8');
@@ -424,10 +522,11 @@
     const blink = Math.floor(t * 4) % 2 === 0;
     for (let i = 0; i < 5; i++) {
       const sx = x + 8 + i * 18;
-      r(sx - 1, y + 5, 3, 3, i === 0 ? '#6b7280' : i === 1 ? (blink ? '#ff4d3d' : '#7a2018') : '#e8e8e8');
+      const T = ROUTE.target;
+      r(sx - 1, y + 5, 3, 3, i < T ? '#6b7280' : i === T ? (blink ? '#ff4d3d' : '#7a2018') : '#e8e8e8');
     }
     const p = (t * 0.6) % 1;
-    r(x + 9 + p * 16, y + 3, 1, 1, '#ffe066');
+    r(x + 9 + (ROUTE.target - 1) * 18 + p * 16, y + 3, 1, 1, '#ffe066');
   }
   function drawInterior(off, speed, W0, S0, t) {
     r(0, 0, W, H, '#e7e3d8');
@@ -500,8 +599,8 @@
   // ---------- sahneler ----------
   // 1) Yenikapı: arkadan, tren gelir, biner
   function sceneYenikapi(t) {
-    drawWall('YENİKAPI');
-    const tx = t < 0.6 ? 1260 : lerp(1260, 160, easeOut(prog(t, 0.6, 3.0)));
+    if (FROM_HALIC) drawHalicView(t); else drawWall('YENİKAPI');
+    const tx = t < TRAIN_IN ? 1260 : lerp(1260, 160, easeOut(prog(t, TRAIN_IN, 3.0)));
     const open = t < 3.0 ? 0 : t < 3.5 ? easeInOut(prog(t, 3.0, 3.5)) : t < 5.0 ? 1 : 1 - easeInOut(prog(t, 5.0, 5.5));
     const feet = t > 3.6 ? Math.round(lerp(176, 137, prog(t, 3.6, 4.9))) : 176;
     const frame = t > 3.6 && t < 4.9 ? walkFrame(t) : 'idle';
@@ -513,12 +612,16 @@
     } : null);
     drawPlatform();
     if (!inside) student('back', 148, feet, 2, { frame });
-    drawSign('YENİKAPI');
+    drawSign(ROUTE.start);
   }
 
   // 2) Vagon içi: arkadan, başını kaldırır
   function sceneRide(t) {
-    drawInterior(400 * t, 400, Infinity, null, t);
+    if (FROM_HALIC) {           // köprüden yavaşça çıkıp tünele girer
+      VIEW_END = 560;
+      drawInterior(80 * t + 140 * t * t, 80 + 280 * t, Infinity, null, t);
+      VIEW_END = -Infinity;
+    } else drawInterior(400 * t, 400, Infinity, null, t);
     student('back', 142, 190, 3, { lookUp: t > 0.8 ? 1 : 0 });
   }
 
@@ -577,36 +680,35 @@
     r(12, 30, 296, 122, '#8d939b'); r(14, 32, 292, 118, '#f6f5f0');
     r(14, 32, 292, 18, '#1f9a4a');
     r(20, 36, 16, 10, '#ffffff'); text('M2', 28, 39, 1, '#1f9a4a', 'center');
-    text('YENİKAPI - HACIOSMAN', 42, 39, 1, '#ffffff');
-    const ly = 92;
+    text(ROUTE.header, 42, 39, 1, '#ffffff');
+    const ly = 92, T = ROUTE.target, tx = ROUTE.stations[T][1], px = ROUTE.stations[T - 1][1];
     r(30, ly - 2, 268, 4, '#1f9a4a');
     r(298, ly - 3, 2, 6, '#1f9a4a'); r(300, ly - 2, 2, 4, '#1f9a4a'); r(302, ly - 1, 2, 2, '#1f9a4a');
-    const st = [['YENİKAPI', 40], ['VEZNECİLER', 100], ['HALİÇ', 160], ['ŞİŞHANE', 220], ['TAKSİM', 280]];
-    st.forEach(([n, x], i) => {
+    ROUTE.stations.forEach(([n, x], i) => {
       r(x - 3, ly - 3, 7, 7, '#1f9a4a');
-      r(x - 2, ly - 2, 5, 5, i === 0 ? '#b8bcc2' : '#ffffff');
-      text(n, x, ly + 9, 1, i === 0 ? '#9aa0a8' : '#2a2f36', 'center');
+      r(x - 2, ly - 2, 5, 5, i < T ? '#b8bcc2' : '#ffffff');
+      text(n, x, ly + 9, 1, i < T ? '#9aa0a8' : '#2a2f36', 'center');
     });
-    text('İSTANBUL Ü.', 100, ly + 17, 1, '#2a2f36', 'center');
-    if (Math.floor(t * 4) % 2 === 0) r(98, ly - 2, 5, 5, '#ff4d3d');
+    text('İSTANBUL Ü.', tx, ly + 17, 1, '#2a2f36', 'center');
+    if (Math.floor(t * 4) % 2 === 0) r(tx - 2, ly - 2, 5, 5, '#ff4d3d');
     const p = (t * 0.4) % 1;
-    r(lerp(44, 94, p), ly - 1, 2, 2, '#ffe066');
+    r(lerp(px + 4, tx - 6, p), ly - 1, 2, 2, '#ffe066');
 
     if (t > 0.3) {
       const k = easeOutBack(prog(t, 0.3, 1.1));
-      const bx = lerp(20, 74, k), by = lerp(36, 82, k), bw = lerp(280, 52, k), bh = lerp(110, 38, k);
+      const bx = lerp(20, tx - 26, k), by = lerp(36, 82, k), bw = lerp(280, 52, k), bh = lerp(110, 38, k);
       corners(bx, by, bw, bh, 6, '#e0302a');
     }
     if (t > 1.1) {
       const dt = (t - 1.1) % 0.8, rad = 4 + dt * 18;
       ctx.globalAlpha = 1 - dt / 0.8;
-      r(100 - rad, ly - rad, rad * 2 + 1, 1, '#e0302a'); r(100 - rad, ly + rad, rad * 2 + 1, 1, '#e0302a');
-      r(100 - rad, ly - rad, 1, rad * 2 + 1, '#e0302a'); r(100 + rad, ly - rad, 1, rad * 2 + 1, '#e0302a');
+      r(tx - rad, ly - rad, rad * 2 + 1, 1, '#e0302a'); r(tx - rad, ly + rad, rad * 2 + 1, 1, '#e0302a');
+      r(tx - rad, ly - rad, 1, rad * 2 + 1, '#e0302a'); r(tx + rad, ly - rad, 1, rad * 2 + 1, '#e0302a');
       ctx.globalAlpha = 1;
     }
     if (t > 1.4) {
-      r(72, 66, 56, 11, '#e0302a'); r(98, 77, 4, 2, '#e0302a');
-      text('SONRAKİ DURAK', 100, 69, 1, '#ffffff', 'center');
+      r(tx - 28, 66, 56, 11, '#e0302a'); r(tx - 2, 77, 4, 2, '#e0302a');
+      text('SONRAKİ DURAK', tx, 69, 1, '#ffffff', 'center');
     }
   }
 
@@ -686,14 +788,14 @@
     text(CFG.title, 160, 70, 3, '#f2c230', 'center');
     text(CFG.siteName, 160, 100, 2, '#e8e8e8', 'center');
     r(110, 116, 100, 2, '#1f9a4a');
-    text('YENİKAPI - VEZNECİLER', 160, 124, 1, '#8a919c', 'center');
+    text(ROUTE.start + ' - VEZNECİLER', 160, 124, 1, '#8a919c', 'center');
     ctx.globalAlpha = 1;
   }
 
   // ---------- zaman çizelgesi ----------
   const TOTAL = 29.2;
   // Sahne bazında tempo: [bitiş zamanı, hız çarpanı]. Toplam ≈ 15.5 sn.
-  const PACE = [[5.9, 2.0], [7.6, 1.7], [9.6, 1.5], [12.6, 2.0], [15.8, 1.8], [19.6, 1.45], [22.6, 1.9], [26.0, 2.2], [99, 1.6]];
+  const PACE = [...(FROM_HALIC ? [[1.4, 1.0]] : []), [5.9, 2.0], [7.6, 1.7], [9.6, 1.5], [12.6, 2.0], [15.8, 1.8], [19.6, 1.45], [22.6, 1.9], [26.0, 2.2], [99, 1.6]];
   const pace = t => { for (const [end, k] of PACE) if (t < end) return k; return 1; };
   function renderFrame(t) {
     clock = t;
@@ -766,7 +868,7 @@
     } catch (e) { /* yoksay */ }
   }
   function rumbleLevel(t) {
-    if (t < 5.9) return t < 0.6 ? 0.05 : t < 3.0 ? 0.9 * (1 - prog(t, 0.6, 3.0)) + 0.05 : 0.05;
+    if (t < 5.9) return t < TRAIN_IN ? 0.05 : t < 3.0 ? 0.9 * (1 - prog(t, TRAIN_IN, 3.0)) + 0.05 : 0.05;
     if (t < 12.6) return t < 7.6 ? 1 : 0.6;
     if (t < 15.8) return 1 - prog(t, 12.6, 15.6) * 0.95;
     if (t < 26) { const tt = t - 15.8; return tt > 6.8 && tt < 9.6 ? Math.sin(Math.PI * prog(tt, 6.8, 9.6)) * 0.9 : 0.05; }
@@ -819,7 +921,6 @@
     root.setAttribute('role', 'dialog');
     root.setAttribute('aria-label', 'Giriş animasyonu');
     root.innerHTML = `<canvas width="${W}" height="${H}" aria-hidden="true"></canvas>
-      <button class="mi-btn mi-sound" type="button">♪ SESİ AÇ</button>
       <button class="mi-btn mi-skip" type="button">GEÇ ›</button>`;
     document.body.appendChild(root);
     prevOverflow = document.documentElement.style.overflow;
@@ -827,13 +928,7 @@
     ctx = root.querySelector('canvas').getContext('2d');
     ctx.imageSmoothingEnabled = false;
 
-    const sBtn = root.querySelector('.mi-sound');
-    sBtn.addEventListener('click', () => {
-      soundOn = !soundOn;
-      if (soundOn) { initAudio(); if (actx && actx.state === 'suspended') actx.resume(); }
-      else { try { speechSynthesis.cancel(); } catch (e) {} if (rumbleGain) rumbleGain.gain.value = 0; }
-      sBtn.textContent = soundOn ? '♪ SESİ KAPAT' : '♪ SESİ AÇ';
-    });
+    // Ses şimdilik kapalı: "SESİ AÇ" düğmesi yok, soundOn false kalır.
     root.querySelector('.mi-skip').addEventListener('click', finish);
     window.addEventListener('keydown', onKey);
 
