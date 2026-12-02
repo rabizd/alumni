@@ -2,9 +2,15 @@ package controller
 
 import (
 	"errors"
+	"fmt"
+	"log"
 	"net/http"
+	netmail "net/mail"
+	"strings"
+	"time"
 
 	"github.com/rabizd/alumni/internal/model"
+	"github.com/rabizd/alumni/internal/service/mail"
 	"github.com/rabizd/alumni/internal/view"
 )
 
@@ -21,10 +27,48 @@ type adminPage struct {
 	Announcements []model.Announcement
 	Applications  int
 	Roles         []string
+
+	// the "Mail testi" form: the address it last sent to, and how it went
+	MailTo    string
+	MailSent  bool
+	MailError string
 }
 
 // Index: GET /admin -> counts, every user with a role form, postings and announcements
 func (AdminController) Index(w http.ResponseWriter, r *http.Request) {
+	me, _ := model.CurrentUser(r.Context())
+	renderAdmin(w, r, http.StatusOK, adminPage{MailTo: me.Email})
+}
+
+// MailTest: POST /admin/mail-test -> send a test mail to the given address and
+// show on the panel whether it went out. It waits for the mail service (no
+// SendLater), so the admin sees the real error when sending fails.
+func (AdminController) MailTest(w http.ResponseWriter, r *http.Request) {
+	page := adminPage{MailTo: strings.TrimSpace(r.FormValue("to"))}
+	if _, err := netmail.ParseAddress(page.MailTo); err != nil {
+		page.MailError = "geçerli bir e-posta adresi yaz"
+		renderAdmin(w, r, http.StatusBadRequest, page)
+		return
+	}
+
+	me, _ := model.CurrentUser(r.Context())
+	body := fmt.Sprintf(`Bu bir deneme mailidir.
+
+%s yönetim panelinden %s tarihinde gönderdi.
+Bu maili aldıysan İÜ Mezun Ağı'nın mail gönderimi çalışıyor.
+`, me.Name, time.Now().Format("02.01.2006 15:04"))
+	if err := mail.Send(page.MailTo, "İÜ Mezun Ağı: deneme maili", body); err != nil {
+		log.Printf("admin mail test to %s: %v", page.MailTo, err)
+		page.MailError = "mail gönderilemedi: " + err.Error()
+		renderAdmin(w, r, http.StatusBadGateway, page)
+		return
+	}
+	page.MailSent = true
+	renderAdmin(w, r, http.StatusOK, page)
+}
+
+// renderAdmin fills the lists and counts into page and shows the panel.
+func renderAdmin(w http.ResponseWriter, r *http.Request, status int, page adminPage) {
 	users, err1 := model.Users.List()
 	postings, err2 := model.JobPostings.List()
 	announcements, err3 := model.Announcements.List()
@@ -34,12 +78,11 @@ func (AdminController) Index(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	counts := map[string]int{}
+	page.RoleCounts = map[string]int{}
 	for _, u := range users {
-		counts[u.Role]++
+		page.RoleCounts[u.Role]++
 	}
-	view.HTML(w, r, http.StatusOK, "admin.html", adminPage{
-		RoleCounts: counts, Users: users, Postings: postings, Announcements: announcements,
-		Applications: len(applications), Roles: model.Roles,
-	})
+	page.Users, page.Postings, page.Announcements = users, postings, announcements
+	page.Applications, page.Roles = len(applications), model.Roles
+	view.HTML(w, r, status, "admin.html", page)
 }

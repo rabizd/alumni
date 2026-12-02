@@ -160,6 +160,7 @@ so they survive a restart and `docker compose down`.
 | `POST /users/{id}/role` | sets the user's role (`member`, `graduate` or `admin`; anything else is `400`), then redirects to `/users/{id}`. Admin only |
 | `GET /me` | the signed-in user's own page (*Hesabım*, the name in the menu): profile, own job postings, applications received on them (with a status form), own applications and their status. A member sees a "verification pending" note instead. Everything is read with the id from the session, so nobody can open someone else's |
 | `GET /admin` | admin panel (admins only): users per role and other counts; every user with a role form and a delete button; job postings and announcements with edit and delete. Its forms post to the routes below with `back=/admin`, so each change returns to the panel |
+| `POST /admin/mail-test` | admins only: sends a test mail to the address in `to` and shows on the panel whether it went out, or the mail service's error (`400` for a bad address, `502` when sending fails) |
 | `GET /login` | HTML sign-in form (email and password) |
 | `POST /login` | checks the password, starts a session (cookie `session`, 7 days), then redirects (`303`) to `/main`; `401` with the same message for an unknown email and a wrong password |
 | `POST /logout` | ends the session and deletes the cookie, then redirects to `/main`. The menu shows the signed-in user's name and a *Çıkış* button, or *Giriş* and *Kayıt ol* |
@@ -299,7 +300,7 @@ role needed.
 | `/users/{id}` (view, edit, delete) | your own page: any role · someone else's: `graduate` to view, `admin` to edit or delete |
 | `/users` list | `graduate` |
 | `/graduates`, `/job-postings`, `/applications` (read and write) | `graduate` |
-| `/admin`; new or edited users, graduates, announcements; `POST /users/{id}/role` | `admin` |
+| `/admin`, `POST /admin/mail-test`; new or edited users, graduates, announcements; `POST /users/{id}/role` | `admin` |
 
 ### Menu by role
 
@@ -320,7 +321,9 @@ A member sees a "verification pending" note instead.
 ### The admin panel and the first admin
 
 `/admin` (*Yönetim*, admins only): users per role and other counts, every user with a role form
-and a delete button, job postings and announcements with edit and delete.
+and a delete button, job postings and announcements with edit and delete, and a **mail test**:
+a form that sends a test mail to any address (the admin's own by default). Unlike the welcome
+mail it waits for the mail service, so a wrong password or a refused address shows on the page.
 
 Every new account is a `member`, and only an admin can change roles, so the **first admin is made
 with the seeder**: register on `/register`, then
@@ -766,6 +769,7 @@ When a mail is sent:
 | `POST /register` succeeds | the new user | welcome: you are registered, sign in with this email, your page is `/me` | done |
 | an application's status changes | the applicant | "your application is now *accepted* / *rejected*" | planned |
 | someone applies to a posting | the posting's owner | "a new application for *title*" | planned |
+| an admin uses *Mail testi* on `/admin` | the address in the form | a short test mail | done |
 | forgotten password | the user | a one-time reset link | planned |
 
 ### The same thing, layer by layer

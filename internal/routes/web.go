@@ -44,6 +44,7 @@ func Web(mux *http.ServeMux) {
 
 	// Admin panel: counts, roles, and delete buttons for users, postings and announcements.
 	mux.HandleFunc("GET /admin", middleware.RequireRole(model.RoleAdmin, controller.AdminController{}.Index))
+	mux.HandleFunc("POST /admin/mail-test", middleware.RequireRole(model.RoleAdmin, controller.AdminController{}.MailTest))
 
 	// Sign-up page: creates a user with a password.
 	register := controller.RegisterController{}
