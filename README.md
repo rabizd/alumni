@@ -729,7 +729,7 @@ Mailing is the first outside service. The plan:
 | `Mailer` interface | `internal/service/mail/mail.go` | `Send(to, subject, body string) error`: the only thing a controller knows about mail |
 | SMTP mailer | `internal/service/mail/smtp.go` | sends through an SMTP server; host, port, user and password come from `.env` (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`) and a secret file, like the database password |
 | Log mailer | `internal/service/mail/log.go` | writes the mail to the terminal instead of sending it; the default when `SMTP_HOST` is empty |
-| Test inbox | `docker-compose.yml` | a local catch-all SMTP server with a web page, so sent mails can be read in the browser |
+| Test inbox | [Mailtrap](https://mailtrap.io) Email Testing (sandbox) | a fake SMTP server (`sandbox.smtp.mailtrap.io`): every mail lands in the Mailtrap inbox on the web, none reaches a real address. Its username goes in `.env`, its password in `secrets/smtp_password.txt` |
 | Templates | `internal/service/mail/templates/` | the text of each mail |
 
 When a mail is sent:
