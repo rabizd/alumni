@@ -12,15 +12,21 @@ services:
       DB_USER: ${DB_USER:?set DB_USER in .env}
       DB_NAME: ${DB_NAME:?set DB_NAME in .env}
       DB_PASSWORD_FILE: /run/secrets/db_password
-      # Mail through Mailtrap (outside service). An empty token file: mails are only logged.
+      # Mail (outside service): Gmail SMTP if SMTP_HOST is set, else Mailtrap, else only logged.
       MAIL_FROM: ${MAIL_FROM:-hello@demomailtrap.co}
       MAIL_FROM_NAME: ${MAIL_FROM_NAME:-İÜ Mezun Ağı}
       MAILTRAP_API_TOKEN_FILE: /run/secrets/mailtrap_api_token
+      # Gmail over SMTP; when SMTP_HOST is set it is used instead of Mailtrap
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD_FILE: /run/secrets/smtp_password
     volumes:
       - ./logs:/app/logs # logs/error.log shows up next to the code
     secrets:
       - db_password
       - mailtrap_api_token
+      - smtp_password
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -108,6 +114,9 @@ secrets:
   # the Mailtrap API token; an empty file is fine, then mails are only logged
   mailtrap_api_token:
     file: ./secrets/mailtrap_api_token.txt
+  # the Gmail app password; an empty file is fine when SMTP_HOST is empty
+  smtp_password:
+    file: ./secrets/smtp_password.txt
 
 volumes:
   db-data:

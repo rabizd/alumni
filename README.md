@@ -411,6 +411,7 @@ cd alumni
 cp .env.example .env                                  # settings: ports, database user and name
 echo "pick-any-password" > secrets/db_password.txt   # the database password
 touch secrets/mailtrap_api_token.txt                  # Mailtrap API token; empty = mails only logged
+touch secrets/smtp_password.txt                       # Gmail app password; empty = Gmail not used
 docker compose up --build -d
 docker compose run --rm seed                          # fill the empty tables with sample data
 ```
@@ -419,7 +420,7 @@ Then open <http://localhost:8080/main>. Compose starts `db` (PostgreSQL), runs `
 create the tables, then starts `app` (the Go server). The tables start empty; `seed` fills them
 (see [Factories and seeding](#factories-and-seeding)).
 
-`.env`, `secrets/db_password.txt` and `secrets/mailtrap_api_token.txt` must exist before the first `docker compose up`, otherwise
+`.env`, `secrets/db_password.txt`, `secrets/mailtrap_api_token.txt` and `secrets/smtp_password.txt` must exist before the first `docker compose up`, otherwise
 Compose stops with an error that names what is missing. Neither file is committed. The password is set when the database is created for the first time;
 changing the file later does not change it (run `docker compose down -v` to start over).
 
@@ -628,7 +629,7 @@ alumni/
 │   │   └── health.go           #   Health, the {"status":"ok"} shape
 │   │
 │   ├── service/                # OUTSIDE SERVICES: systems the app talks to but does not run
-│   │   └── mail/               #   mail.go (Mailer, Send, SendLater, Setup), mailtrap.go (Mailtrap API), log.go (prints instead)
+│   │   └── mail/               #   mail.go (Mailer, Send, SendLater, Setup), mailtrap.go (Mailtrap API), smtp.go (Gmail), log.go (prints instead)
 │   │
 │   ├── seed/                   # FACTORIES + SEEDER
 │   │   ├── factory.go          #   random valid User / Announcement / Alumni
@@ -725,18 +726,22 @@ layer for three reasons:
 The model and the view never call an outside service; only a controller does, the same way it
 calls the model.
 
-#### Mailing with Mailtrap
+#### Mailing with Mailtrap and Gmail
 
-Mailing is the first outside service. Mails go out through the
-[Mailtrap](https://mailtrap.io) Email API with the official Go client
-(`github.com/mailtrap/mailtrap-go`). Sent mails are listed at
-<https://mailtrap.io/sending/email_logs>.
+Mailing is the first outside service. There are two ways out, and `Setup()` picks one at startup:
+
+1. **Gmail over SMTP**, when `SMTP_HOST` is set in `.env`: live mail to every address, no domain
+   of our own needed.
+2. **[Mailtrap](https://mailtrap.io) Email API** (official Go client `github.com/mailtrap/mailtrap-go`),
+   when only the Mailtrap token is there. Sent mails are listed under *Email Logs* in Mailtrap.
+3. Neither: the mail is only printed to the log.
 
 | Part | Where | What it does |
 | --- | --- | --- |
 | `Mailer` interface, `Send`, `SendLater` | `internal/service/mail/mail.go` | the only thing a controller knows about mail. `SendLater` sends in the background and only logs a failure, so a sign-up never waits for or fails on Mailtrap. `Setup()` (called in `cmd/api/main.go`) picks the mailer |
 | Mailtrap mailer | `internal/service/mail/mailtrap.go` | sends one plain-text mail through the Mailtrap API, 15-second timeout, category `Alumni` |
-| Log mailer | `internal/service/mail/log.go` | prints the mail to the terminal instead of sending it; used when there is no API token, so the app runs without a Mailtrap account |
+| SMTP mailer | `internal/service/mail/smtp.go` | sends over SMTP with STARTTLS (Gmail: `smtp.gmail.com:587`), standard library `net/smtp` |
+| Log mailer | `internal/service/mail/log.go` | prints the mail to the terminal instead of sending it; used when neither Gmail nor Mailtrap is set up, so the app runs without a mail account |
 
 Settings:
 
@@ -744,9 +749,12 @@ Settings:
 | --- | --- | --- |
 | Mailtrap API token | `secrets/mailtrap_api_token.txt` (a Compose secret, never committed). Empty file → log mailer | — |
 | `MAIL_FROM` | `.env` | `hello@demomailtrap.co` |
-| `MAIL_FROM_NAME` | `.env` | `İÜ Mezun Ağı` |
+| `MAIL_FROM_NAME` | `.env` | `İÜ Mezun Ağı` (sender name for both) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` | `.env` | empty (Gmail off), `587`, empty. For Gmail: `smtp.gmail.com` and the Gmail address |
+| Gmail app password | `secrets/smtp_password.txt` (a Compose secret, never committed). Made at <https://myaccount.google.com/apppasswords>, needs 2-Step Verification; the normal Gmail password does not work | — |
 
-`MAIL_FROM` must be on a domain Mailtrap lets the account send from. Mailtrap's demo domain
+With Gmail the sender is always the Gmail address, and Gmail allows about 500 mails a day.
+With Mailtrap, `MAIL_FROM` must be on a domain Mailtrap lets the account send from. Mailtrap's demo domain
 `demomailtrap.co` only delivers to the Mailtrap account owner's own address; mails to anyone else
 fail and show up in `logs/error.log`. A real domain has to be added and verified in Mailtrap
 (Sending Domains) before mail reaches every user.
@@ -865,7 +873,7 @@ stopped. Try it with `docker compose stop db`, then `docker compose start db`.
 
 ### What is still on the way
 
-- **Only the welcome mail is sent.** The other mails in [Mailing with Mailtrap](#mailing-with-mailtrap) are planned.
+- **Only the welcome mail is sent.** The other mails in [Mailing with Mailtrap and Gmail](#mailing-with-mailtrap-and-gmail) are planned.
 - **No Redis yet.** Sign-in sessions live in the Postgres `sessions` table for now; Redis comes with caching.
 
 ## Roadmap
