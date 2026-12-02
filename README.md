@@ -805,7 +805,7 @@ and the app stores only its https address in `users.photo_url`.
 
 | Setting | Where | Default |
 | --- | --- | --- |
-| Cloudinary URL, `cloudinary://API_KEY:API_SECRET@CLOUD_NAME` | `secrets/cloudinary_url.txt` (a Compose secret, never committed). Copied from the Cloudinary dashboard (*API Keys*) | empty → upload off |
+| Cloudinary URL, `cloudinary://API_KEY:API_SECRET@CLOUD_NAME` | `secrets/cloudinary_url.txt` (a Compose secret, never committed). Copied from the Cloudinary dashboard (*API Keys*); a leading `CLOUDINARY_URL=` is fine too | empty → upload off |
 
 Not done yet: deleting a user does not delete their photo on Cloudinary.
 

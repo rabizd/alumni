@@ -37,7 +37,9 @@ func Setup() error {
 		log.Print("photo: no Cloudinary URL, photo upload is off")
 		return nil
 	}
-	cld, err = cloudinary.NewFromURL(strings.TrimSpace(string(raw)))
+	// The dashboard shows it as CLOUDINARY_URL=cloudinary://...; both forms work.
+	url := strings.TrimPrefix(strings.TrimSpace(string(raw)), "CLOUDINARY_URL=")
+	cld, err = cloudinary.NewFromURL(url)
 	if err != nil {
 		return err
 	}
