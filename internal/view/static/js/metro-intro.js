@@ -25,6 +25,7 @@
     oncePerSession: false,
     autostart: true,
     respectReducedMotion: true,
+    names: null,                       // mezun adları: LED tabelalarda kayar
     onEnd: null,
   }, window.METRO_INTRO_CONFIG || {});
 
@@ -275,9 +276,27 @@
     }
   }
 
+  // ---------- LED tabela (kayan yazı) ----------
+  let clock = 0; // renderFrame'in genel zamanı: tabela sahneler arasında kaldığı yerden kayar
+  const LED_MSG = (Array.isArray(CFG.names) && CFG.names.length
+    ? 'MEZUNLARIMIZ - ' + CFG.names.join(' - ') + ' - '
+    : 'MEZUNLAR AĞINA HOŞ GELDİNİZ - ');
+  const LED_W = textW(LED_MSG, 1) + 3 * 1; // sondaki boşluk dahil bir tur
+  function ledBoard(x, y, w, h) {
+    r(x - 1, y - 1, w + 2, h + 2, '#55595f');
+    r(x, y, w, h, '#0a0a0a');
+    ctx.save(); ctx.beginPath(); ctx.rect(x + 1, y + 1, w - 2, h - 2); ctx.clip();
+    const ty = y + Math.floor((h - 5) / 2);
+    for (let sx = x - ((clock * 26) % LED_W); sx < x + w; sx += LED_W) text(LED_MSG, sx, ty, 1, '#ffb000');
+    ctx.restore();
+    // nokta matris dokusu
+    for (let gy = y + 1; gy < y + h - 1; gy += 2) r(x + 1, gy, w - 2, 1, 'rgba(0,0,0,0.35)');
+  }
+
   // ---------- istasyon ----------
   function drawWall(name, sub) {
     r(0, 0, W, 26, '#2b2e35');
+    r(20, 0, 1, 5, '#555'); r(80, 0, 1, 5, '#555'); ledBoard(8, 5, 84, 11);
     for (const x of [10, 90, 170, 250]) { r(x, 20, 60, 3, '#fff4d6'); r(x, 23, 60, 1, '#8c8778'); }
     r(0, 26, W, 102, '#dcd6c6');
     for (let y = 26; y < 128; y += 8) {
@@ -416,7 +435,7 @@
     r(16, 6, 128, 4, '#fffbea'); r(176, 6, 128, 4, '#fffbea');
     r(16, 10, 128, 1, '#e5e0cf'); r(176, 10, 128, 1, '#e5e0cf');
     r(26, 24, 92, 14, '#cfcabd'); text('OKU - ÜRET - PAYLAŞ', 72, 29, 1, '#4b4f57', 'center');
-    r(202, 24, 92, 14, '#cfcabd'); text('MEZUNLAR GÜNÜ', 248, 29, 1, '#4b4f57', 'center');
+    ledBoard(208, 25, 86, 12);
     windowPane(26, 46, 92, 50, off, speed, W0, S0);
     windowPane(202, 46, 92, 50, off, speed, W0, S0);
     r(136, 34, 48, 118, '#8d939b');
@@ -677,6 +696,7 @@
   const PACE = [[5.9, 2.0], [7.6, 1.7], [9.6, 1.5], [12.6, 2.0], [15.8, 1.8], [19.6, 1.45], [22.6, 1.9], [26.0, 2.2], [99, 1.6]];
   const pace = t => { for (const [end, k] of PACE) if (t < end) return k; return 1; };
   function renderFrame(t) {
+    clock = t;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     if (t < 5.9) sceneYenikapi(t);
