@@ -164,6 +164,10 @@ so they survive a restart and `docker compose down`.
 | `GET /login` | HTML sign-in form (email and password) |
 | `POST /login` | checks the password, starts a session (cookie `session`, 7 days), then redirects (`303`) to `/main`; `401` with the same message for an unknown email and a wrong password |
 | `POST /logout` | ends the session and deletes the cookie, then redirects to `/main`. The menu shows the signed-in user's name and a *Çıkış* button, or *Giriş* and *Kayıt ol* |
+| `GET /forgot-password` | HTML form: "Şifreni mi unuttun?", asks for an email |
+| `POST /forgot-password` | if the email has an account, mails a one-time reset link (1 hour). The page says the same for a known and an unknown email |
+| `GET /reset-password?token=…` | HTML form for the new password; `404` with a message when the link is unknown, used or expired |
+| `POST /reset-password` | saves the new password (8+ characters, typed twice, else `400`), deletes the link, signs the user out everywhere, then redirects (`303`) to `/login?reset=1`; `404` for a bad link |
 | `GET /register` | HTML sign-up form: basic info, education, terms checkbox |
 | `POST /register` | creates an account with a bcrypt-hashed password, then redirects (`303`) to `/users/{id}`; `400` for a broken rule (password under 8 characters, passwords differ, terms not accepted), `409` if the email is already registered |
 | `GET /announcements` | HTML page listing every announcement (newest first), with a form that posts to `POST /announcements` |
@@ -266,6 +270,11 @@ no row. Roles are ordered, and a higher role may do everything a lower one may.
 | `GET`/`POST /register` | name, email, password twice, education, terms. The password must be 8+ characters; a taken email (any case) is refused with `409`. Only a **bcrypt hash** of the password is stored (`users.password_hash`) |
 | `GET`/`POST /login` | email + password, checked with bcrypt. On success a random 64-character token is stored in the `sessions` table and sent as the `session` cookie (`HttpOnly`, `SameSite=Lax`, 7 days). A wrong password and an unknown email get the same `401` message |
 | `POST /logout` | deletes the session row and the cookie. It is a form button, not a link, so a prefetch cannot sign anyone out |
+| `GET`/`POST /forgot-password` | *Şifreni mi unuttun?* on the sign-in page. A random 64-character token is made, only its **SHA-256 hash** is stored in `password_resets`, and the token goes out in a mail as `APP_URL/reset-password?token=…`. A new request makes the older links stop working |
+| `GET`/`POST /reset-password` | the link from the mail: works once and for 1 hour. The new password is stored as a bcrypt hash, the link is deleted and every session of the user is ended, so a stolen session stops working too |
+
+Every mail that carries a link points at `APP_URL` from `.env`; left empty it is
+`http://localhost:APP_PORT`, which only works on this computer.
 
 Users added by the seeder or the `/users` form have no password and cannot sign in; register on
 `/register` to get an account that can.
@@ -767,10 +776,10 @@ When a mail is sent:
 | Event | To | Mail | |
 | --- | --- | --- | --- |
 | `POST /register` succeeds | the new user | welcome: you are registered, sign in with this email, your page is `/me` | done |
+| `POST /forgot-password` with a registered email | that user | a one-time link to set a new password, valid for 1 hour | done |
 | an application's status changes | the applicant | "your application is now *accepted* / *rejected*" | planned |
 | someone applies to a posting | the posting's owner | "a new application for *title*" | planned |
 | an admin uses *Mail testi* on `/admin` | the address in the form | a short test mail | done |
-| forgotten password | the user | a one-time reset link | planned |
 
 ### The same thing, layer by layer
 
@@ -877,7 +886,7 @@ stopped. Try it with `docker compose stop db`, then `docker compose start db`.
 
 ### What is still on the way
 
-- **Only the welcome mail is sent.** The other mails in [Mailing with Mailtrap and Gmail](#mailing-with-mailtrap-and-gmail) are planned.
+- **Only the welcome and password-reset mails are sent.** The application mails in [Mailing with Mailtrap and Gmail](#mailing-with-mailtrap-and-gmail) are planned.
 - **No Redis yet.** Sign-in sessions live in the Postgres `sessions` table for now; Redis comes with caching.
 
 ## Roadmap

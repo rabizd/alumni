@@ -12,6 +12,8 @@ services:
       DB_USER: ${DB_USER:?set DB_USER in .env}
       DB_NAME: ${DB_NAME:?set DB_NAME in .env}
       DB_PASSWORD_FILE: /run/secrets/db_password
+      # links in mails point here (password reset); empty: http://localhost:APP_PORT
+      APP_URL: ${APP_URL:-}
       # Mail (outside service): Gmail SMTP if SMTP_HOST is set, else Mailtrap, else only logged.
       MAIL_FROM: ${MAIL_FROM:-hello@demomailtrap.co}
       MAIL_FROM_NAME: ${MAIL_FROM_NAME:-İÜ Mezun Ağı}
