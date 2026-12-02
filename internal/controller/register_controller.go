@@ -8,6 +8,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/rabizd/alumni/internal/model"
+	"github.com/rabizd/alumni/internal/service/mail"
 	"github.com/rabizd/alumni/internal/view"
 )
 
@@ -78,5 +79,20 @@ func (RegisterController) Store(w http.ResponseWriter, r *http.Request) {
 		dbError(w, err)
 		return
 	}
+	// The account is saved first; the welcome mail goes out in the background
+	// and a mail failure does not undo the sign-up.
+	mail.SendLater(u.Email, "İÜ Mezun Ağı'na hoş geldin", welcomeMail(u))
 	http.Redirect(w, r, fmt.Sprintf("/users/%d", u.ID), http.StatusSeeOther)
+}
+
+func welcomeMail(u model.User) string {
+	return fmt.Sprintf(`Merhaba %s,
+
+İstanbul Üniversitesi Mezun Ağı'na kaydın tamamlandı. Giriş yapmak için
+e-posta adresini (%s) ve seçtiğin parolayı kullan.
+
+İlanların ve başvuruların "Hesabım" sayfasında (/me) toplanır.
+
+İÜ Mezun Ağı
+`, u.Name, u.Email)
 }
