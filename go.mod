@@ -1,9 +1,10 @@
 module github.com/rabizd/alumni
 
-go 1.22
+go 1.23
 
 require (
 	github.com/jackc/pgx/v5 v5.7.2
+	github.com/mailtrap/mailtrap-go v0.6.1
 	golang.org/x/crypto v0.31.0
 )
 

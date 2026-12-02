@@ -12,10 +12,15 @@ services:
       DB_USER: ${DB_USER:?set DB_USER in .env}
       DB_NAME: ${DB_NAME:?set DB_NAME in .env}
       DB_PASSWORD_FILE: /run/secrets/db_password
+      # Mail through Mailtrap (outside service). An empty token file: mails are only logged.
+      MAIL_FROM: ${MAIL_FROM:-hello@demomailtrap.co}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-İÜ Mezun Ağı}
+      MAILTRAP_API_TOKEN_FILE: /run/secrets/mailtrap_api_token
     volumes:
       - ./logs:/app/logs # logs/error.log shows up next to the code
     secrets:
       - db_password
+      - mailtrap_api_token
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -100,6 +105,9 @@ services:
 secrets:
   db_password:
     file: ./secrets/db_password.txt
+  # the Mailtrap API token; an empty file is fine, then mails are only logged
+  mailtrap_api_token:
+    file: ./secrets/mailtrap_api_token.txt
 
 volumes:
   db-data:

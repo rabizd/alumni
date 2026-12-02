@@ -103,6 +103,7 @@ The difference from a public social network is the door: **everyone in the feed 
 | **Database** | [PostgreSQL](https://www.postgresql.org) | Relational integrity for graduates, departments, and employment records; full-text search built in, so no separate search engine is needed early on |
 | **Cache & sessions** | [Redis](https://redis.io) | Session storage, cached search results, and rate limiting — all read constantly and changed rarely |
 | **API** | REST (JSON) | Simple, predictable, and easy for any frontend to consume |
+| **Mail** | [Mailtrap](https://mailtrap.io) Email API | Sends the app's mails; the free plan is enough for a class project, and its log shows every mail sent |
 | **Containerization** | Docker & Docker Compose | One command brings Postgres and Redis up locally, identically on every machine |
 
 The frontend is deliberately undecided. The API is being designed first so that whatever consumes it — a web app, a mobile app, or both — is free to change later.
@@ -117,9 +118,9 @@ The frontend is deliberately undecided. The API is being designed first so that 
           ┌──────▼───────┐
           │    Go API    │   auth · profiles · search · feed · messaging
           └───┬──────┬─┬─┘
-              │      │ └────────────┐ SMTP (outside service)
+              │      │ └────────────┐ Mailtrap API (outside service)
    ┌──────────▼─┐  ┌─▼───────────┐ ┌▼────────────┐
-   │ PostgreSQL │  │    Redis    │ │ Mail server │
+   │ PostgreSQL │  │    Redis    │ │  Mailtrap   │
    │  source of │  │  sessions,  │ │  sign-up,   │
    │    truth   │  │ cache, rate │ │  notices    │
    └────────────┘  └─────────────┘ └─────────────┘
@@ -409,6 +410,7 @@ git clone https://github.com/rabizd/alumni.git
 cd alumni
 cp .env.example .env                                  # settings: ports, database user and name
 echo "pick-any-password" > secrets/db_password.txt   # the database password
+touch secrets/mailtrap_api_token.txt                  # Mailtrap API token; empty = mails only logged
 docker compose up --build -d
 docker compose run --rm seed                          # fill the empty tables with sample data
 ```
@@ -417,7 +419,7 @@ Then open <http://localhost:8080/main>. Compose starts `db` (PostgreSQL), runs `
 create the tables, then starts `app` (the Go server). The tables start empty; `seed` fills them
 (see [Factories and seeding](#factories-and-seeding)).
 
-`.env` and `secrets/db_password.txt` must exist before the first `docker compose up`, otherwise
+`.env`, `secrets/db_password.txt` and `secrets/mailtrap_api_token.txt` must exist before the first `docker compose up`, otherwise
 Compose stops with an error that names what is missing. Neither file is committed. The password is set when the database is created for the first time;
 changing the file later does not change it (run `docker compose down -v` to start over).
 
@@ -625,6 +627,9 @@ alumni/
 │   │   ├── alumni.go           #   Alumni + Validate(), AlumniStore (List/Add/Find/Replace/Remove)
 │   │   └── health.go           #   Health, the {"status":"ok"} shape
 │   │
+│   ├── service/                # OUTSIDE SERVICES: systems the app talks to but does not run
+│   │   └── mail/               #   mail.go (Mailer, Send, SendLater, Setup), mailtrap.go (Mailtrap API), log.go (prints instead)
+│   │
 │   ├── seed/                   # FACTORIES + SEEDER
 │   │   ├── factory.go          #   random valid User / Announcement / Alumni
 │   │   └── seeder.go           #   Run(): samples into empty tables, then random records
@@ -669,7 +674,7 @@ alumni/
 ├── .dockerignore               # files kept out of the Docker build
 ├── .env.example                # template for .env: copy it, then change the values
 ├── .gitignore                  # keeps .env, secrets/ and logs/ out of git
-├── go.mod                      # Go module: github.com/rabizd/alumni, Go 1.22, pgx (PostgreSQL driver)
+├── go.mod                      # Go module: github.com/rabizd/alumni, Go 1.23, pgx (PostgreSQL driver), mailtrap-go
 ├── README.md
 ├── DESIGN.md                   # how the pages should look: colors, type, components (DESIGN.md format)
 ├── DDD.md                      # Data Design Documentation: tables, columns, rules
@@ -720,26 +725,40 @@ layer for three reasons:
 The model and the view never call an outside service; only a controller does, the same way it
 calls the model.
 
-#### Mailing (planned — not in code yet)
+#### Mailing with Mailtrap
 
-Mailing is the first outside service. The plan:
+Mailing is the first outside service. Mails go out through the
+[Mailtrap](https://mailtrap.io) Email API with the official Go client
+(`github.com/mailtrap/mailtrap-go`). Sent mails are listed at
+<https://mailtrap.io/sending/email_logs>.
 
 | Part | Where | What it does |
 | --- | --- | --- |
-| `Mailer` interface | `internal/service/mail/mail.go` | `Send(to, subject, body string) error`: the only thing a controller knows about mail |
-| SMTP mailer | `internal/service/mail/smtp.go` | sends through an SMTP server; host, port, user and password come from `.env` (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`) and a secret file, like the database password |
-| Log mailer | `internal/service/mail/log.go` | writes the mail to the terminal instead of sending it; the default when `SMTP_HOST` is empty |
-| Test inbox | [Mailtrap](https://mailtrap.io) Email Testing (sandbox) | a fake SMTP server (`sandbox.smtp.mailtrap.io`): every mail lands in the Mailtrap inbox on the web, none reaches a real address. Its username goes in `.env`, its password in `secrets/smtp_password.txt` |
-| Templates | `internal/service/mail/templates/` | the text of each mail |
+| `Mailer` interface, `Send`, `SendLater` | `internal/service/mail/mail.go` | the only thing a controller knows about mail. `SendLater` sends in the background and only logs a failure, so a sign-up never waits for or fails on Mailtrap. `Setup()` (called in `cmd/api/main.go`) picks the mailer |
+| Mailtrap mailer | `internal/service/mail/mailtrap.go` | sends one plain-text mail through the Mailtrap API, 15-second timeout, category `Alumni` |
+| Log mailer | `internal/service/mail/log.go` | prints the mail to the terminal instead of sending it; used when there is no API token, so the app runs without a Mailtrap account |
+
+Settings:
+
+| Setting | Where | Default |
+| --- | --- | --- |
+| Mailtrap API token | `secrets/mailtrap_api_token.txt` (a Compose secret, never committed). Empty file → log mailer | — |
+| `MAIL_FROM` | `.env` | `hello@demomailtrap.co` |
+| `MAIL_FROM_NAME` | `.env` | `İÜ Mezun Ağı` |
+
+`MAIL_FROM` must be on a domain Mailtrap lets the account send from. Mailtrap's demo domain
+`demomailtrap.co` only delivers to the Mailtrap account owner's own address; mails to anyone else
+fail and show up in `logs/error.log`. A real domain has to be added and verified in Mailtrap
+(Sending Domains) before mail reaches every user.
 
 When a mail is sent:
 
-| Event | To | Mail |
-| --- | --- | --- |
-| `POST /register` succeeds | the new user | welcome, and how to get verified as a graduate |
-| an application's status changes | the applicant | "your application is now *accepted* / *rejected*" |
-| someone applies to a posting | the posting's owner | "a new application for *title*" |
-| (later) forgotten password | the user | a one-time reset link |
+| Event | To | Mail | |
+| --- | --- | --- | --- |
+| `POST /register` succeeds | the new user | welcome: you are registered, sign in with this email, your page is `/me` | done |
+| an application's status changes | the applicant | "your application is now *accepted* / *rejected*" | planned |
+| someone applies to a posting | the posting's owner | "a new application for *title*" | planned |
+| forgotten password | the user | a one-time reset link | planned |
 
 ### The same thing, layer by layer
 
@@ -748,7 +767,7 @@ When a mail is sent:
 | **Model** | `internal/model` | Structs (`User`, `UserPatch`, `Alumni`, `Health`), their `Validate()` rules (trimming spaces, required fields, the PATCH checks), and stores that run the SQL queries. The database assigns ids; a request body never does. | Touch `http.Request`, write a response, or know about HTML |
 | **View** | `internal/view` | `HTML()` for pages, `JSON()` for API bodies, `OpenAPI()` for the spec, plus the templates and `openapi.json` | Check input or read and change the stores |
 | **Controller** | `internal/controller` | One function per route; the two user controllers are structs whose methods are the CRUD actions. It returns `400` on bad input, `404` on a missing id and `500` when the database fails (the real error goes to the log), and otherwise calls the model and then a view. | Hold data itself, or build HTML or JSON by hand |
-| **Outside services** | `internal/service` (planned) | One folder per outside system, starting with `mail/`: an interface, a real implementation and a development one | Be called by the model or the view, or fail a request just because the outside system is down |
+| **Outside services** | `internal/service` | One folder per outside system, starting with `mail/`: an interface, a real implementation (Mailtrap) and a development one (log) | Be called by the model or the view, or fail a request just because the outside system is down |
 
 ### The User model: CRUD on PostgreSQL
 
@@ -846,7 +865,7 @@ stopped. Try it with `docker compose stop db`, then `docker compose start db`.
 
 ### What is still on the way
 
-- **No mailing yet.** The [mailing plan](#mailing-planned--not-in-code-yet) is written down; no mail is sent.
+- **Only the welcome mail is sent.** The other mails in [Mailing with Mailtrap](#mailing-with-mailtrap) are planned.
 - **No Redis yet.** Sign-in sessions live in the Postgres `sessions` table for now; Redis comes with caching.
 
 ## Roadmap
