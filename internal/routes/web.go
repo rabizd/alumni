@@ -39,6 +39,12 @@ func Web(mux *http.ServeMux) {
 	mux.HandleFunc("POST /login", auth.Login)
 	mux.HandleFunc("POST /logout", auth.Logout)
 
+	password := controller.PasswordController{}
+	mux.HandleFunc("GET /forgot-password", password.ShowForgot)
+	mux.HandleFunc("POST /forgot-password", password.SendLink)
+	mux.HandleFunc("GET /reset-password", password.ShowReset)
+	mux.HandleFunc("POST /reset-password", password.Reset)
+
 	// The signed-in user's own page: profile, postings, sent and received applications.
 	mux.HandleFunc("GET /me", middleware.RequireRole(model.RoleMember, controller.MeController{}.Show))
 

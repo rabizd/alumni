@@ -15,13 +15,18 @@ type AuthController struct{}
 
 // loginForm is what login.html needs. The password is never sent back.
 type loginForm struct {
-	Email string
-	Error string
+	Email  string
+	Error  string
+	Notice string
 }
 
 // ShowLogin: GET /login -> the sign-in form
 func (AuthController) ShowLogin(w http.ResponseWriter, r *http.Request) {
-	view.HTML(w, r, http.StatusOK, "login.html", loginForm{})
+	form := loginForm{}
+	if r.URL.Query().Get("reset") == "1" {
+		form.Notice = "Şifren değişti. Yeni şifrenle giriş yap."
+	}
+	view.HTML(w, r, http.StatusOK, "login.html", form)
 }
 
 // Login: POST /login -> check email and password, start a session, go home
