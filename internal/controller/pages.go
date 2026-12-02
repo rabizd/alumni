@@ -20,9 +20,6 @@ type homePage struct {
 	Graduates, Users, Postings, Announcements int
 	LatestPostings                            []model.JobPosting
 	LatestAnnouncements                       []model.Announcement
-	// GraduateNames feeds the name screen after the metro intro. Only signed-in
-	// graduates and admins get it, the same people who may open /graduates.
-	GraduateNames []string
 }
 
 func home(w http.ResponseWriter, r *http.Request) {
@@ -35,12 +32,7 @@ func home(w http.ResponseWriter, r *http.Request) {
 		log.Printf("home page without live data: %v", err)
 	} else {
 		p = homePage{true, len(graduates), len(users), len(postings), len(announcements),
-			postings[:min(6, len(postings))], announcements[:min(6, len(announcements))], nil}
-		if u, ok := model.CurrentUser(r.Context()); ok && u.HasRole(model.RoleGraduate) {
-			for _, g := range graduates {
-				p.GraduateNames = append(p.GraduateNames, g.Name)
-			}
-		}
+			postings[:min(6, len(postings))], announcements[:min(6, len(announcements))]}
 	}
 	view.HTML(w, r, http.StatusOK, "main.html", p)
 }
