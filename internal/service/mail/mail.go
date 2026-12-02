@@ -1,6 +1,6 @@
 // Package mail is the first outside service: it sends email. Controllers call
 // Send or SendLater; they do not know whether the mail goes out through
-// Mailtrap or only to the terminal.
+// Gmail (SMTP), Mailtrap, or only to the terminal.
 package mail
 
 import (
@@ -18,23 +18,44 @@ type Mailer interface {
 // when there is no Mailtrap token, mails only go to the log.
 var current Mailer = logMailer{}
 
-// Setup chooses the mailer. The Mailtrap API token is a secret, so it is not
-// an environment variable: it is read from the file MAILTRAP_API_TOKEN_FILE
-// points at (secrets/mailtrap_api_token.txt), like the database password.
-// A missing or empty file means mails are only logged.
+// Setup chooses the mailer, in this order:
+//  1. SMTP_HOST is set: send over SMTP (Gmail). The password is read from
+//     SMTP_PASSWORD_FILE (secrets/smtp_password.txt).
+//  2. secrets/mailtrap_api_token.txt is not empty: send through Mailtrap.
+//  3. Otherwise mails are only logged.
+//
+// Passwords and tokens are secrets, so they are files, not environment
+// variables, like the database password.
 func Setup() error {
-	token, err := os.ReadFile(env("MAILTRAP_API_TOKEN_FILE", "secrets/mailtrap_api_token.txt"))
-	if err != nil || strings.TrimSpace(string(token)) == "" {
-		log.Print("mail: no Mailtrap API token, mails are only logged")
+	fromName := env("MAIL_FROM_NAME", "İÜ Mezun Ağı")
+
+	if host := os.Getenv("SMTP_HOST"); host != "" {
+		password, err := os.ReadFile(env("SMTP_PASSWORD_FILE", "secrets/smtp_password.txt"))
+		if err != nil {
+			return err
+		}
+		current = smtpMailer{
+			host:     host,
+			port:     env("SMTP_PORT", "587"),
+			user:     os.Getenv("SMTP_USER"),
+			password: strings.TrimSpace(string(password)),
+			fromName: fromName,
+		}
+		log.Printf("mail: sending over SMTP (%s)", host)
 		return nil
 	}
-	m, err := newMailtrapMailer(strings.TrimSpace(string(token)),
-		env("MAIL_FROM", "hello@demomailtrap.co"),
-		env("MAIL_FROM_NAME", "İÜ Mezun Ağı"))
+
+	token, err := os.ReadFile(env("MAILTRAP_API_TOKEN_FILE", "secrets/mailtrap_api_token.txt"))
+	if err != nil || strings.TrimSpace(string(token)) == "" {
+		log.Print("mail: no SMTP_HOST and no Mailtrap API token, mails are only logged")
+		return nil
+	}
+	m, err := newMailtrapMailer(strings.TrimSpace(string(token)), env("MAIL_FROM", "hello@demomailtrap.co"), fromName)
 	if err != nil {
 		return err
 	}
 	current = m
+	log.Print("mail: sending through Mailtrap")
 	return nil
 }
 
