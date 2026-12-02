@@ -33,6 +33,7 @@
 - [Getting Started](#getting-started)
 - [Configuration](#configuration)
 - [Project Structure (MVC)](#project-structure-mvc)
+  - [Layers](#layers)
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
 - [License](#license)
@@ -115,13 +116,13 @@ The frontend is deliberately undecided. The API is being designed first so that 
                  │ HTTPS / JSON
           ┌──────▼───────┐
           │    Go API    │   auth · profiles · search · feed · messaging
-          └───┬──────┬───┘
-              │      │
-   ┌──────────▼─┐  ┌─▼───────────┐
-   │ PostgreSQL │  │    Redis    │
-   │  source of │  │  sessions,  │
-   │    truth   │  │ cache, rate │
-   └────────────┘  └─────────────┘
+          └───┬──────┬─┬─┘
+              │      │ └────────────┐ SMTP (outside service)
+   ┌──────────▼─┐  ┌─▼───────────┐ ┌▼────────────┐
+   │ PostgreSQL │  │    Redis    │ │ Mail server │
+   │  source of │  │  sessions,  │ │  sign-up,   │
+   │    truth   │  │ cache, rate │ │  notices    │
+   └────────────┘  └─────────────┘ └─────────────┘
 ```
 
 PostgreSQL is the single source of truth: every profile, employment record, post, and verification decision lives there and survives a restart. Redis holds only data that can be rebuilt — sessions, cached search results, assembled feed pages, rate-limit counters — so losing the cache degrades speed, never correctness.
@@ -679,6 +680,67 @@ alumni/
 Go treats a folder named `internal/` specially: only code inside this module may import it.
 The layers are the app's own parts, not a library for other projects.
 
+### Layers
+
+The app is built in layers. A request comes in at the top and goes down; a layer only calls
+the ones below it, never one above.
+
+```
+  Client
+    │
+┌───▼────────────────────────────────────────────────────┐
+│ Middleware   logging, session, role check,             │
+│              404 / 5xx guardians                       │
+├────────────────────────────────────────────────────────┤
+│ Routes       which URL goes to which controller        │
+├────────────────────────────────────────────────────────┤
+│ Controller   reads the request, decides, answers       │
+├──────────────────┬──────────────────┬──────────────────┤
+│ Model            │ Outside services │ View             │
+│ our own data     │ systems we do    │ HTML page or     │
+│ in PostgreSQL    │ not own: mail    │ JSON body        │
+└──────────────────┴──────────────────┴──────────────────┘
+```
+
+The three boxes at the bottom do not call each other; only the controller uses them.
+
+#### Outside services
+
+An **outside service** is a system the app talks to but does not own or run itself: a mail
+server, later perhaps a file store for profile photos or an SMS gateway. They get their own
+layer for three reasons:
+
+- **They are slow and can fail.** A mail server may be down. That must not break a sign-up:
+  the user is saved first, the mail is sent after, and a failed send is only logged.
+- **They can be swapped.** The rest of the app sees a small Go interface, not the provider.
+  Changing the provider means writing one new file, not touching controllers.
+- **They must not run in development.** Locally the mail goes to a test inbox, never to a
+  real address.
+
+The model and the view never call an outside service; only a controller does, the same way it
+calls the model.
+
+#### Mailing (planned — not in code yet)
+
+Mailing is the first outside service. The plan:
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| `Mailer` interface | `internal/service/mail/mail.go` | `Send(to, subject, body string) error`: the only thing a controller knows about mail |
+| SMTP mailer | `internal/service/mail/smtp.go` | sends through an SMTP server; host, port, user and password come from `.env` (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`) and a secret file, like the database password |
+| Log mailer | `internal/service/mail/log.go` | writes the mail to the terminal instead of sending it; the default when `SMTP_HOST` is empty |
+| Test inbox | `docker-compose.yml` | a local catch-all SMTP server with a web page, so sent mails can be read in the browser |
+| Templates | `internal/service/mail/templates/` | the text of each mail |
+
+When a mail is sent:
+
+| Event | To | Mail |
+| --- | --- | --- |
+| `POST /register` succeeds | the new user | welcome, and how to get verified as a graduate |
+| an application's status changes | the applicant | "your application is now *accepted* / *rejected*" |
+| someone applies to a posting | the posting's owner | "a new application for *title*" |
+| (later) forgotten password | the user | a one-time reset link |
+
 ### The same thing, layer by layer
 
 | Layer | Folder | What it contains | What it must not do |
@@ -686,6 +748,7 @@ The layers are the app's own parts, not a library for other projects.
 | **Model** | `internal/model` | Structs (`User`, `UserPatch`, `Alumni`, `Health`), their `Validate()` rules (trimming spaces, required fields, the PATCH checks), and stores that run the SQL queries. The database assigns ids; a request body never does. | Touch `http.Request`, write a response, or know about HTML |
 | **View** | `internal/view` | `HTML()` for pages, `JSON()` for API bodies, `OpenAPI()` for the spec, plus the templates and `openapi.json` | Check input or read and change the stores |
 | **Controller** | `internal/controller` | One function per route; the two user controllers are structs whose methods are the CRUD actions. It returns `400` on bad input, `404` on a missing id and `500` when the database fails (the real error goes to the log), and otherwise calls the model and then a view. | Hold data itself, or build HTML or JSON by hand |
+| **Outside services** | `internal/service` (planned) | One folder per outside system, starting with `mail/`: an interface, a real implementation and a development one | Be called by the model or the view, or fail a request just because the outside system is down |
 
 ### The User model: CRUD on PostgreSQL
 
@@ -783,6 +846,7 @@ stopped. Try it with `docker compose stop db`, then `docker compose start db`.
 
 ### What is still on the way
 
+- **No mailing yet.** The [mailing plan](#mailing-planned--not-in-code-yet) is written down; no mail is sent.
 - **No Redis yet.** Sign-in sessions live in the Postgres `sessions` table for now; Redis comes with caching.
 
 ## Roadmap
