@@ -17,6 +17,18 @@
   </tr></tbody>
 </table>
 
+<section class="add" id="mail-test">
+  <h2>Mail testi</h2>
+  <p class="muted">Bir adrese deneme maili gönderir; mail ayarlarının çalışıp çalışmadığını gösterir.</p>
+  {{if .MailSent}}<p class="notice">Deneme maili {{.MailTo}} adresine gönderildi. Gelen kutusuna (ve spam klasörüne) bak.</p>{{end}}
+  {{if .MailError}}<p class="error">{{.MailError}}</p>{{end}}
+  <form method="post" action="/admin/mail-test#mail-test">
+    <label for="mail-to">Alıcı</label>
+    <input type="email" id="mail-to" name="to" value="{{.MailTo}}" required>
+    <button type="submit">Deneme maili gönder</button>
+  </form>
+</section>
+
 <section class="add">
   <h2>Kullanıcılar ve roller</h2>
   <table>
