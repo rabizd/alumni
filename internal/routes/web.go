@@ -91,6 +91,10 @@ func Web(mux *http.ServeMux) {
 	mux.HandleFunc("POST /graduates/{id}", middleware.RequireRole(model.RoleAdmin, graduate.Update))
 	mux.HandleFunc("POST /graduates/{id}/delete", middleware.RequireRole(model.RoleAdmin, graduate.Destroy))
 
+	// Where graduates work, on a world map. Same guard as /graduates: it shows
+	// graduates' names, cities and employers.
+	mux.HandleFunc("GET /map", middleware.RequireRole(model.RoleGraduate, controller.Map))
+
 	// Job postings as HTML pages. A posting's page lists its applications.
 	jobPosting := controller.JobPostingController{}
 	mux.HandleFunc("GET /job-postings", middleware.RequireRole(model.RoleGraduate, jobPosting.Index))

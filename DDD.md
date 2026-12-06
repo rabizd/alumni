@@ -393,6 +393,7 @@ Istanbul University graduate*).
 | `users` | edit, delete | ❌ | own | own | ✅ |
 | `users` | change `role` | ❌ | ❌ | ❌ | ✅ |
 | `alumni` (`/graduates`) | list, view | ❌ | ❌ | ✅ | ✅ |
+| `alumni` (`/map`) | view the map | ❌ | ❌ | ✅ | ✅ |
 | `alumni` | create, edit, delete | ❌ | ❌ | ❌ | ✅ |
 | `announcements` | list, view | ✅ | ✅ | ✅ | ✅ |
 | `announcements` | create, edit, delete | ❌ | ❌ | ❌ | ✅ |

@@ -25,6 +25,7 @@ type MenuItem struct {
 // line here; layout.html and main.html both draw it.
 var menuItems = []MenuItem{
 	{Label: "Mezunlar", Href: "/graduates", Role: model.RoleGraduate},
+	{Label: "Harita", Href: "/map", Role: model.RoleGraduate},
 	{Label: "İlanlar", Href: "/job-postings", Role: model.RoleGraduate},
 	{Label: "Başvurular", Href: "/applications", Role: model.RoleGraduate},
 	{Label: "Duyurular", Href: "/announcements"},

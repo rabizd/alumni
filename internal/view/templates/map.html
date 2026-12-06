@@ -1,0 +1,148 @@
+{{template "page_top"}}
+<style>
+  /* /map: where graduates work, on a dot-matrix world map. The page head sits in the
+     usual paper column; the map itself is a full-bleed ink band (DESIGN.md: depth comes
+     from switching bands, not from boxes or shadows). */
+  main{ overflow-x:clip; } /* the band below reaches the window edges */
+
+  .gmap{ background:var(--ink); color:var(--cream); margin:0 calc(50% - 50vw); padding:64px 0 72px; }
+  .gmap > .inner{ max-width:1080px; margin:0 auto; padding:0 24px; }
+  .gmap .label{ color:rgba(244,236,226,0.7); }
+
+  /* numbers in Spectral, light gold on ink, uppercase labels under them */
+  .gmap-stats{ display:flex; flex-wrap:wrap; gap:24px 64px; list-style:none; margin:0 0 40px; padding:0 0 32px; border-bottom:1px dashed var(--line-dark); }
+  .gmap-stats b{ display:block; font-family:var(--serif); font-weight:400; font-size:48px; line-height:1; color:var(--gold-light); margin-bottom:8px; }
+
+  /* controls: ghost pills on ink; the chosen region is the section's one filled pill */
+  .gmap-tools{ display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:16px 24px; margin-bottom:24px; }
+  .gmap-regions{ display:flex; flex-wrap:wrap; gap:8px; }
+  .gmap button{ background:transparent; color:var(--cream); border-color:rgba(244,236,226,0.5); }
+  .gmap button:hover{ background:transparent; border-color:var(--cream); }
+  .gmap button:focus-visible, .gmap select:focus-visible, .gmap input:focus-visible{ outline-color:var(--gold-light); }
+  .gmap-regions button[aria-pressed="true"]{ background:var(--gold-light); border-color:var(--gold-light); color:var(--maroon-deep); }
+  .gmap-filters{ display:flex; flex-wrap:wrap; gap:8px; }
+  .gmap select, .gmap input[type=search]{
+    width:auto; min-height:44px; margin:0; padding:10px 12px; font:inherit; font-size:14px;
+    color:var(--cream); background:transparent; border:1px solid var(--line-dark); border-radius:0;
+  }
+  .gmap input[type=search]{ width:220px; }
+  .gmap input::placeholder{ color:rgba(244,236,226,0.5); }
+
+  .gmap-layout{ display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:32px; align-items:start; }
+  .gmap-stage{ position:relative; border:1px solid var(--line-dark); overflow:hidden; touch-action:none; }
+  .gmap-stage canvas{ display:block; width:100%; cursor:grab; }
+  .gmap-stage canvas.dragging{ cursor:grabbing; }
+  .gmap-stage canvas.over-city{ cursor:pointer; }
+  .gmap-zoom{ position:absolute; top:12px; right:12px; display:flex; flex-direction:column; gap:8px; }
+  .gmap-zoom button{ min-height:44px; width:44px; padding:0; justify-content:center; font-size:18px; background:var(--ink); }
+  .gmap-legend{ position:absolute; left:12px; bottom:12px; padding:10px 12px; background:var(--ink); border:1px solid var(--line-dark); }
+  .gmap-legend .ramp{ width:140px; height:6px; margin:8px 0 6px; background:linear-gradient(90deg,#342d27,#705424,#e2c27c,#f4ece2); }
+  .gmap-legend .ends{ display:flex; justify-content:space-between; font-size:12px; color:rgba(244,236,226,0.7); }
+  .gmap-tip{ position:absolute; z-index:2; pointer-events:none; transform:translate(-50%, calc(-100% - 16px));
+    background:var(--ink); border:1px solid var(--gold-light); padding:8px 12px; font-size:14px; line-height:1.5; white-space:nowrap; }
+  .gmap-tip b{ font-weight:600; color:var(--gold-light); }
+
+  /* side panel: ruled rows, the same height as the map on wide screens */
+  .gmap-panel{ display:flex; flex-direction:column; height:var(--gmap-h, 520px); min-height:0; border-top:1px solid var(--cream); }
+  .gmap-panel-head{ padding:16px 0 20px; border-bottom:1px dashed var(--line-dark); }
+  .gmap-panel-head h2{ margin:8px 0 0; font-size:26px; }
+  .gmap-panel-head h2 em{ font-style:italic; color:var(--gold-light); }
+  .gmap-panel-head p{ margin:8px 0 0; font-size:14px; color:rgba(244,236,226,0.7); }
+  .gmap-panel-head .label{ display:block; }
+  .gmap-panel-head .gmap-back{ min-height:36px; padding:8px 16px; font-size:13px; margin-bottom:20px; }
+  .gmap-panel-body{ overflow:auto; flex:1; padding-right:4px; }
+  .gmap-sub{ display:block; margin:28px 0 4px; }
+  .gmap-sub-first{ margin-top:16px; }
+  .gmap-bars{ list-style:none; margin:0; padding:0; }
+  .gmap-bars button{ all:unset; box-sizing:border-box; cursor:pointer; }
+  .gmap-bars li > *{ display:grid; grid-template-columns:1fr auto; gap:6px 12px; align-items:center; width:100%; padding:12px 0; border-bottom:1px solid var(--line-dark); }
+  .gmap-bars button:hover .gmap-bar-name{ color:var(--gold-light); }
+  .gmap-bars button:focus-visible{ outline:2px solid var(--gold-light); outline-offset:2px; }
+  .gmap-bar-name{ font-size:15px; transition:color .4s var(--ease); }
+  .gmap-bar-count{ font-family:var(--serif); font-size:18px; color:var(--gold-light); }
+  .gmap-bar{ grid-column:1 / -1; height:3px; background:rgba(244,236,226,0.08); }
+  .gmap-bar i{ display:block; height:100%; background:var(--gold-light); }
+  .gmap-people{ list-style:none; margin:0; padding:0; }
+  .gmap-people li{ padding:14px 0; border-bottom:1px solid var(--line-dark); }
+  .gmap-people b{ display:block; font-weight:600; }
+  .gmap-people li > span{ display:block; font-size:14px; color:rgba(244,236,226,0.75); }
+  .gmap-people .gmap-meta{ display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:8px; font-size:13px; }
+  .gmap .tag{ color:var(--cream); border-color:var(--line-dark); font-size:11px; padding:3px 8px; }
+  .gmap-empty{ font-family:var(--serif); font-style:italic; font-size:20px; color:rgba(244,236,226,0.7); padding:24px 0; }
+
+  .gmap-note{ max-width:720px; margin:48px auto 0; color:var(--muted); font-size:14px; }
+
+  @media (max-width:960px){
+    .gmap-layout{ grid-template-columns:1fr; }
+    .gmap-panel{ height:auto; max-height:560px; }
+  }
+  @media (max-width:640px){
+    .gmap{ padding:48px 0 56px; }
+    .gmap > .inner{ padding:0 16px; }
+    .gmap-stats{ gap:16px 32px; }
+    .gmap-stats b{ font-size:36px; }
+    .gmap input[type=search]{ width:100%; }
+    .gmap-legend{ display:none; }
+  }
+</style>
+
+<header class="page-head">
+  <p class="label kicker">Harita</p>
+  <h1>Mezunlar nerede?</h1>
+  <p class="lede">Mezunlarımızın bugün çalıştığı şehirler. Bir yer ne kadar parlaksa orada o kadar çok mezun var.</p>
+  <p class="meta">Bu sayfa geliştirme aşamasında; haritadaki kişiler örnek veridir.</p>
+</header>
+
+<section class="gmap" id="gmap" aria-label="Mezunların çalıştığı şehirler">
+  <div class="inner">
+    <ul class="gmap-stats">
+      <li><b data-stat="graduates">0</b><span class="label">mezun</span></li>
+      <li><b data-stat="cities">0</b><span class="label">şehir</span></li>
+      <li><b data-stat="countries">0</b><span class="label">ülke</span></li>
+    </ul>
+
+    <div class="gmap-tools">
+      <div class="gmap-regions" role="group" aria-label="Bölge"></div>
+      <div class="gmap-filters">
+        <select id="gmap-sector" aria-label="Sektör"><option value="">Tüm sektörler</option></select>
+        <select id="gmap-year" aria-label="Mezuniyet yılı">
+          <option value="">Tüm yıllar</option>
+          <option value="2020-2100">2020 ve sonrası</option>
+          <option value="2010-2019">2010 – 2019</option>
+          <option value="2000-2009">2000 – 2009</option>
+          <option value="0-1999">2000 öncesi</option>
+        </select>
+        <input id="gmap-search" type="search" placeholder="İsim ya da kurum ara" aria-label="İsim ya da kurum ara">
+      </div>
+    </div>
+
+    <div class="gmap-layout">
+      <div class="gmap-stage">
+        <canvas role="img" aria-label="Mezunların çalıştığı şehirleri gösteren dünya haritası; şehirlerin listesi yandaki panelde"></canvas>
+        <div class="gmap-zoom">
+          <button type="button" data-zoom="in" aria-label="Yakınlaştır">+</button>
+          <button type="button" data-zoom="out" aria-label="Uzaklaştır">−</button>
+        </div>
+        <div class="gmap-legend" aria-hidden="true">
+          <span class="label">Mezun yoğunluğu</span>
+          <div class="ramp"></div>
+          <div class="ends"><span>Az</span><span>Çok</span></div>
+        </div>
+        <div class="gmap-tip" hidden></div>
+      </div>
+      <aside class="gmap-panel" aria-live="polite">
+        <div class="gmap-panel-head"></div>
+        <div class="gmap-panel-body"></div>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<p class="gmap-note">
+  Haritada yalnızca görünmeyi kabul eden mezunlar yer alacak ve konumlar şehir düzeyinde gösterilecek.
+  Şehir ve kurum bilgisini profilinize eklemek geliştirme aşamasında.
+</p>
+
+<script src="/static/js/alumni-map-sample.js"></script>
+<script src="/static/js/alumni-map.js"></script>
+{{template "page_bottom"}}

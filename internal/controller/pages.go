@@ -60,6 +60,13 @@ func About(w http.ResponseWriter, r *http.Request) {
 	view.HTML(w, r, http.StatusOK, "about.html", nil)
 }
 
+// GET /map -> where graduates work, on a world map. The data is still the
+// sample in static/js/alumni-map-sample.js; the alumni table has no city or
+// employer yet.
+func Map(w http.ResponseWriter, r *http.Request) {
+	view.HTML(w, r, http.StatusOK, "map.html", nil)
+}
+
 // GET /404 -> the page browsers are redirected to when something is not found.
 // NotFoundGuardian puts the reason and the requested path in the query.
 func NotFound(w http.ResponseWriter, r *http.Request) {

@@ -185,6 +185,7 @@ so they survive a restart and `docker compose down`.
 | `GET /graduates` | HTML page listing every graduate, with edit and delete buttons and a create form |
 | `GET /graduates/new`, `GET /graduates/{id}`, `GET /graduates/{id}/edit` | empty form, one graduate, edit form |
 | `POST /graduates`, `POST /graduates/{id}`, `POST /graduates/{id}/delete` | create, save an edit, delete; each redirects (`303`) |
+| `GET /map` | *Mezunlar nerede?*: a dot-matrix world map where cities glow brighter the more graduates work there, with region buttons, sector / year / search filters and a side panel listing a city's graduates. Still on sample data (`static/js/alumni-map-sample.js`), because the `alumni` table has no city or employer yet |
 | `GET /hello`, `GET /hello/{name}` | greeting, from the lecture exercises |
 | `GET /sum/{number1}/{number2}` | the sum, or `400` on non-numeric input |
 | `GET /temporary` | `307` temporary redirect to `/main` |
@@ -311,7 +312,7 @@ role needed.
 | `/me`, `POST /logout` | signed in, any role |
 | `/users/{id}` (view, edit, delete) | your own page: any role · someone else's: `graduate` to view, `admin` to edit or delete |
 | `/users` list | `graduate` |
-| `/graduates`, `/job-postings`, `/applications` (read and write) | `graduate` |
+| `/graduates`, `/map`, `/job-postings`, `/applications` (read and write) | `graduate` |
 | `/admin`, `POST /admin/mail-test`; new or edited users, graduates, announcements; `POST /users/{id}/role` | `admin` |
 
 ### Menu by role
@@ -319,7 +320,7 @@ role needed.
 The menu follows the same table. `internal/view/menu.go` lists every menu link with the role
 it needs; each page draws only the links the signed-in user's role may open, so nobody sees a
 link that would answer `403`. A guest sees *Duyurular, Hakkında, Giriş, Kayıt ol*; a member
-adds nothing but their name and *Çıkış*; a graduate also sees *Mezunlar, İlanlar, Başvurular,
+adds nothing but their name and *Çıkış*; a graduate also sees *Mezunlar, Harita, İlanlar, Başvurular,
 Kullanıcılar*; an admin also sees *Yönetim*. The link of the page being shown is marked
 `aria-current="page"` and drawn in maroon.
 
@@ -938,6 +939,7 @@ stopped. Try it with `docker compose stop db`, then `docker compose start db`.
 - [ ] Alumni profile create / read / update
 - [ ] Graduate verification flow
 - [ ] Search and filtering
+- [ ] City and employer on graduate profiles, with an opt-in to appear on `/map`; then `/map` reads them instead of its sample data
 
 **Phase 3 — the social layer**
 - [ ] Posts and a newest-first feed
