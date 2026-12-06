@@ -96,6 +96,25 @@ func (p JobPosting) Initials() string {
 	return string(out)
 }
 
+// companyLogos maps a company name to its emblem under /static/img/logos/.
+// The emblems are the companies' own site icons or Wikimedia logos, cut square;
+// companies without a sharp one (and anything a user types) keep the initials stamp.
+var companyLogos = map[string]string{
+	"Acıbadem": "acibadem", "Anadolu Sigorta": "anadolu-sigorta", "Aselsan": "aselsan",
+	"Baykar": "baykar", "Can Yayınları": "can-yayinlari", "Garanti BBVA": "garanti-bbva",
+	"Getir": "getir", "Koç Holding": "koc-holding", "Memorial": "memorial",
+	"Peak Games": "peak-games", "Tabanlıoğlu Mimarlık": "tabanlioglu", "Trendyol": "trendyol",
+	"TÜBİTAK": "tubitak", "Türk Telekom": "turk-telekom", "Türkiye İş Bankası": "is-bankasi",
+}
+
+// Logo is the path of the company's emblem for the stamp, or "" when there is none.
+func (p JobPosting) Logo() string {
+	if slug, ok := companyLogos[strings.TrimSpace(p.Company)]; ok {
+		return "/static/img/logos/" + slug + ".png"
+	}
+	return ""
+}
+
 // Poster returns the user who posted p (the "belongs to" side of the relation).
 func (p JobPosting) Poster() (User, bool, error) {
 	return Users.Find(p.UserID)

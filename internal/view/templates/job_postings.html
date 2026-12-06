@@ -68,7 +68,7 @@
   <a class="ad lead" href="/job-postings/{{$p.ID}}">
     <div>
       <div class="masthead-row">
-        <span class="stamp" aria-hidden="true">{{$p.Initials}}</span>
+        <span class="stamp{{if $p.Logo}} logo{{end}}" aria-hidden="true">{{if $p.Logo}}<img src="{{$p.Logo}}" alt="">{{else}}{{$p.Initials}}{{end}}</span>
         <div>
           <span class="label">Manşet · {{template "employment_type" $p.EmploymentType}}{{if $p.Location}} · {{$p.Location}}{{end}}</span>
           <h2>{{$p.Title}}</h2>
@@ -93,7 +93,7 @@
     {{end}}{{if ne $i 0}}
     <a class="ad" href="/job-postings/{{$p.ID}}">
       <div class="masthead-row">
-        <span class="stamp" aria-hidden="true">{{$p.Initials}}</span>
+        <span class="stamp{{if $p.Logo}} logo{{end}}" aria-hidden="true">{{if $p.Logo}}<img src="{{$p.Logo}}" alt="">{{else}}{{$p.Initials}}{{end}}</span>
         <div>
           <span class="label">{{template "employment_type" $p.EmploymentType}}{{if $p.Location}} · {{$p.Location}}{{end}}</span>
           <h2>{{$p.Title}}</h2>

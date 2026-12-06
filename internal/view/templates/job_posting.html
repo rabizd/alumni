@@ -67,7 +67,7 @@
     <span class="label">{{template "employment_type" .Posting.EmploymentType}}{{if .Posting.Location}} · {{.Posting.Location}}{{end}}</span>
     <h1>{{.Posting.Title}}</h1>
     <div class="dek">
-      <span class="stamp" aria-hidden="true">{{.Posting.Initials}}</span>
+      <span class="stamp{{if .Posting.Logo}} logo{{end}}" aria-hidden="true">{{if .Posting.Logo}}<img src="{{.Posting.Logo}}" alt="">{{else}}{{.Posting.Initials}}{{end}}</span>
       <span class="company">{{.Posting.Company}}</span>
     </div>
   </header>
