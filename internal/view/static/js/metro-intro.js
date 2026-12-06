@@ -28,6 +28,7 @@
     autostart: true,
     respectReducedMotion: true,
     names: null,            // mezun adları: LED tabelalarda kayar
+    music: null,            // müzik dosyasının adresi (ör. '/static/audio/intro.m4a')
     onEnd: null,
   }, window.METRO_INTRO_CONFIG || {});
 
@@ -44,6 +45,29 @@
   const easeInOut = k => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
   const easeOutBack = k => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2); };
   const rnd = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  // 4x4 Bayer matrisi: geçişler yumuşak değil, piksel-art usulü noktalı (dither) olur
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + 0.5) / 16);
+  const bayer = (x, y) => BAYER[(y & 3) * 4 + (x & 3)];
+  const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const mix = (a, b, k) => { const A = hex(a), B = hex(b); return 'rgb(' + A.map((v, i) => Math.round(v + (B[i] - v) * k)).join(',') + ')'; };
+  // Sabit katmanlar bir kez ekran dışı bir tuvale çizilir, sonra her karede kopyalanır
+  const CACHE = {};
+  function layer(key, draw) {
+    if (!CACHE[key]) {
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const keep = ctx; ctx = c.getContext('2d'); draw(); ctx = keep;
+      CACHE[key] = c;
+    }
+    ctx.drawImage(CACHE[key], 0, 0);
+  }
+  // Dither'lı ışık lekesi (hale, ışık havuzu): merkezden dışa doğru seyrelir
+  function glowSpot(cx, cy, rx, ry, c, k = 1) {
+    ctx.fillStyle = c;
+    for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
+      const d = Math.hypot((x - cx) / rx, (y - cy) / ry);
+      if (d < 1 && (1 - d) * k > bayer(x, y)) ctx.fillRect(x, y, 1, 1);
+    }
+  }
   const FROM_HALIC = CFG.from !== 'yenikapi';
   const ROUTE = FROM_HALIC
     ? { start: 'HALİÇ', header: 'HACIOSMAN - YENİKAPI', target: 3,
@@ -115,7 +139,7 @@
     h: '#2b1d16', H: '#4a3226', s: '#eab68c', S: '#c98e66', e: '#1a1a1a', w: '#ffffff',
     o: '#d9573b', O: '#a83e2a', b: '#2f4a7a', B: '#213659', j: '#3b5f9e', J: '#2c4777',
     k: '#26262b', K: '#e9e9e9', g: '#1c1c26', G: '#3a3a52', c: '#121218', t: '#f2c230',
-    d: '#f5f0e1', r: '#c0262d', m: '#9b4a3a', v: '#8a1c2b',
+    d: '#f5f0e1', r: '#c0262d', m: '#9b4a3a', v: '#8a1c2b', p: '#e8977a',
   };
 
   const BACK_TOP = [
@@ -182,12 +206,12 @@
   const GRAD_FRONT = [
     '.cccccccccc.',
     'ccccccccccct',
-    '...cccccc..t',
+    '...hhhhhh..t',
     '..hhhhhhhh.t',
     '..hhsssshh.t',
     '..ssessess..',
-    '..ssssssss..',
-    '...smmmms...',
+    '..pssssssp..',
+    '...ssmmss...',
     '....SSSS....',
     '..gvggggvg..',
     '.ggvggggvgg.',
@@ -251,16 +275,21 @@
   const CAP_A = ['.cccccccccc.', 'ccccccccccct', '...cccccc..t', '...........t'];
   const CAP_B = ['.....cc.....', '...cccccc...', '.cccccccccc.', '...cccccc...', '.....cc.t...', '........t...'];
 
+  // Karakterlerin çevresine 1 piksellik koyu kontur: arka plandan net ayrılırlar
   function spr(rows, x, y, sc, skip, color) {
-    for (let ry = 0; ry < rows.length; ry++) {
-      const row = rows[ry];
-      for (let rx = 0; rx < row.length; rx++) {
-        const ch = row[rx];
-        if (ch === '.' || (skip && skip.indexOf(ch) >= 0)) continue;
-        ctx.fillStyle = color || PAL[ch];
-        ctx.fillRect(x + rx * sc, y + ry * sc, sc, sc);
+    const paint = (ox, oy, c) => {
+      for (let ry = 0; ry < rows.length; ry++) {
+        const row = rows[ry];
+        for (let rx = 0; rx < row.length; rx++) {
+          const ch = row[rx];
+          if (ch === '.' || (skip && skip.indexOf(ch) >= 0)) continue;
+          ctx.fillStyle = c || PAL[ch];
+          ctx.fillRect(x + ox + rx * sc, y + oy + ry * sc, sc, sc);
+        }
       }
-    }
+    };
+    for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) paint(ox, oy, '#17121c');
+    paint(0, 0, color);
   }
 
   function student(kind, x, feetY, sc, o = {}) {
@@ -272,6 +301,10 @@
     else rows = GRAD_SIDE.concat(LEGS_SIDE[f]);
     x = Math.round(x);
     const y = Math.round(feetY - rows.length * sc);
+    if (feetY > 141 && feetY < H) { // perondaki gölge
+      r(x + 2 * sc, feetY - 1, 8 * sc, 2, 'rgba(20,14,24,0.28)');
+      r(x + sc, feetY, 10 * sc, 1, 'rgba(20,14,24,0.16)');
+    }
     if (kind === 'back' && o.lookUp) {
       const d = o.lookUp * sc;
       spr(rows.slice(8), x, y + 8 * sc, sc, o.skip, o.color);
@@ -304,32 +337,60 @@
   }
 
   // ---------- istasyon ----------
-  function drawWall(name, sub) {
-    r(0, 0, W, 26, '#2b2e35');
-    r(20, 0, 1, 5, '#555'); r(80, 0, 1, 5, '#555'); ledBoard(8, 5, 84, 11);
-    for (const x of [10, 90, 170, 250]) { r(x, 20, 60, 3, '#fff4d6'); r(x, 23, 60, 1, '#8c8778'); }
-    r(0, 26, W, 102, '#dcd6c6');
-    for (let y = 26; y < 128; y += 8) {
-      r(0, y, W, 1, '#c9c2ae');
-      const o = ((y - 26) / 8) % 2 ? 8 : 0;
-      for (let x = o; x < W; x += 16) r(x, y, 1, 8, '#c9c2ae');
-    }
-    r(0, 40, W, 5, '#1f9a4a'); r(0, 45, W, 1, '#15753a');
-    const pw = Math.max(textW(name, 3), sub ? textW(sub, 1) : 0) + 24;
-    const px = Math.round(160 - pw / 2), ph = sub ? 40 : 30;
-    r(px, 60, pw, ph, '#1d3557'); r(px, 60, pw, 1, '#36507a'); r(px, 60 + ph - 1, pw, 1, '#0f1f36');
-    text(name, 160, 68, 3, '#ffffff', 'center');
-    if (sub) text(sub, 160, 90, 1, '#cfe3ff', 'center');
+  const LAMPS = [10, 90, 170, 250];
+  function trackBed() {
     r(0, 124, W, 16, '#25221e'); r(0, 124, W, 1, '#3a3630');
+    for (let x = 2; x < W; x += 10) r(x, 133, 6, 3, '#3a352e');
     r(0, 131, W, 1, '#8a847b'); r(0, 136, W, 1, '#6c665e');
+    r(0, 130, W, 1, '#b5aea2'); r(0, 135, W, 1, '#958e83');
+  }
+  function drawWall(name, sub) {
+    layer('wall:' + name, () => {
+      r(0, 0, W, 26, '#2b2e35');
+      for (let y = 1; y < 19; y += 3) r(0, y, W, 1, '#32363e');
+      r(20, 0, 1, 5, '#555'); r(80, 0, 1, 5, '#555');
+      r(0, 26, W, 102, '#d6d0bf');
+      for (const x of LAMPS) { glowSpot(x + 30, 26, 58, 60, '#e2ddcf', 1.3); glowSpot(x + 30, 26, 38, 34, '#ece8dc', 1.2); }
+      for (let y = 26; y < 128; y += 8) {
+        const o = ((y - 26) / 8) % 2 ? 8 : 0;
+        for (let x = o - 16; x < W; x += 16) r(x + 1, y + 1, 14, 1, 'rgba(255,255,255,0.22)');
+        r(0, y, W, 1, '#c2bba6');
+        for (let x = o; x < W; x += 16) r(x, y, 1, 8, '#c2bba6');
+      }
+      r(0, 26, W, 2, 'rgba(0,0,0,0.18)');
+      r(0, 40, W, 5, '#1f9a4a'); r(0, 40, W, 1, '#3cbf6a'); r(0, 45, W, 1, '#15753a');
+      for (const x of LAMPS) {
+        r(x - 2, 18, 64, 6, '#1d1f24');
+        r(x, 20, 60, 3, '#fff8e4'); r(x, 20, 60, 1, '#ffffff'); r(x, 23, 60, 1, '#8c8778');
+      }
+      const pw = Math.max(textW(name, 3), sub ? textW(sub, 1) : 0) + 24;
+      const px = Math.round(160 - pw / 2), ph = sub ? 40 : 30;
+      r(px + 3, 63, pw, ph, 'rgba(40,30,20,0.22)');
+      r(px, 60, pw, ph, '#1d3557'); r(px, 60, pw, 1, '#4a6a9a'); r(px, 61, 1, ph - 1, '#36507a');
+      r(px, 60 + ph - 1, pw, 1, '#0f1f36'); r(px + pw - 1, 61, 1, ph - 1, '#0f1f36');
+      text(name, 160, 69, 3, '#0f1f36', 'center');
+      text(name, 160, 68, 3, '#ffffff', 'center');
+      if (sub) text(sub, 160, 90, 1, '#cfe3ff', 'center');
+      trackBed();
+    });
+    ledBoard(8, 5, 84, 11);
+    // lamba ışığında süzülen toz
+    for (let i = 0; i < 26; i++) {
+      const x = (rnd(i) * W + clock * (2 + rnd(i + 1) * 4)) % W;
+      const y = 30 + (rnd(i + 2) * 90 + clock * (1.5 + rnd(i + 3) * 2.5)) % 92;
+      if (Math.floor(clock * 2 + i * 0.7) % 4) r(x, y, 1, 1, 'rgba(255,250,230,0.7)');
+    }
   }
   function drawPlatform() {
-    r(0, 140, W, 40, '#a49e92');
-    r(0, 140, W, 6, '#e6c02c');
-    for (let x = 1; x < W; x += 4) { r(x, 141, 1, 1, '#bf9a1c'); r(x + 2, 143, 1, 1, '#bf9a1c'); }
-    r(0, 146, W, 2, '#8c867a');
-    for (const y of [158, 172]) r(0, y, W, 1, '#958f83');
-    for (let x = 0; x < W; x += 40) r(x, 148, 1, 32, '#958f83');
+    layer('platform', () => {
+      r(0, 140, W, 40, '#a49e92');
+      for (const x of LAMPS) { glowSpot(x + 30, 168, 30, 12, '#b2aca0', 1.2); glowSpot(x + 30, 168, 14, 6, '#c4beb2', 1.2); }
+      r(0, 140, W, 6, '#e6c02c'); r(0, 140, W, 1, '#ffe066');
+      for (let x = 1; x < W; x += 4) { r(x, 141, 1, 1, '#bf9a1c'); r(x + 2, 143, 1, 1, '#bf9a1c'); }
+      r(0, 146, W, 1, '#6f6a60'); r(0, 147, W, 1, '#8c867a');
+      for (const y of [158, 172]) r(0, y, W, 1, '#958f83');
+      for (let x = 0; x < W; x += 40) r(x, 148, 1, 32, '#958f83');
+    });
   }
   function drawSign(name) {
     const w = textW(name, 1) + 30, x = Math.round(160 - w / 2);
@@ -340,76 +401,197 @@
   }
 
   // ---------- Haliç köprüsü manzarası ----------
-  const SKY = [[0, '#28284f'], [14, '#3d3263'], [28, '#6a3f78'], [42, '#a3507a'], [56, '#d8705f'], [70, '#f19a55'], [84, '#f8c873']];
-  const SIL = '#3a2c48', SIL2 = '#2f2340', LIT = '#ffcf6e';
+  // Haliç Metro Köprüsü'nden batıya, Haliç'in içine doğru gün batımı (gerçek fotoğraflara göre):
+  // solda tepede Süleymaniye + Beyazıt Kulesi, önde alçak Atatürk Köprüsü, sağda Kasımpaşa yamacı,
+  // ufukta Eyüp tepeleri. Batıya bakıldığı için binalar ters ışıkta: koyu gövde, sıcak kenar.
+  const SKY = [[0, '#26305a'], [16, '#3a3d6c'], [32, '#5d4f7c'], [48, '#8c6383'], [62, '#c47c7f'], [76, '#e99d7d'], [88, '#f8c48c'], [99, '#ffe2a8']];
+  const SIL = '#3a2f4c', SIL2 = '#2e2540', LIT = '#ffcf6e', LITS = [LIT, '#ffe9a8', '#ff9f5a', '#ffd9a0'];
+  const SUN_X = 196, SUN_Y = 92;
+  const sunNear = (x, span) => clamp(1 - Math.abs(x - SUN_X) / span);
+  // tarihi yarımada: Süleymaniye'nin oturduğu geniş sırt (x 36–104), sağa doğru suya iner
+  const hillL = x => 70 + (x < 36 ? (36 - x) * 0.12 : 0) + Math.pow(Math.max(0, Math.min(x, 168) - 104) / 64, 1.3) * 28;
+  const hillR = x => 98 - Math.pow(Math.max(0, x - 214) / 106, 1.3) * 30;  // Kasımpaşa yamacı
   function semi(cx, by, rad, c) { for (let dy = 0; dy < rad; dy++) { const w = Math.round(Math.sqrt(rad * rad - dy * dy)); r(cx - w, by - dy - 1, w * 2, 1, c); } }
-  function minaret(x, top, base, c) { r(x, top, 2, base - top, c); r(x - 1, top + 6, 4, 1, c); r(x - 1, top + 12, 4, 1, c); r(x, top - 3, 1, 3, c); r(x + 1, top - 2, 1, 2, c); }
-  function drawHalicView(t) {
-    for (let y = 0; y < 100; y++) {
-      let c = SKY[0][1], nx = null;
-      for (let i = 0; i < SKY.length; i++) if (y >= SKY[i][0]) { c = SKY[i][1]; nx = SKY[i + 1]; }
-      r(0, y, W, 1, c);
-      if (nx && nx[0] - y > 0 && nx[0] - y <= 2) for (let x = y % 2; x < W; x += 2) r(x, y, 1, 1, nx[1]);
-    }
-    for (let dy = -11; dy <= 11; dy++) { const w = Math.round(Math.sqrt(121 - dy * dy)); r(226 - w, 86 + dy, w * 2, 1, '#fff0b8'); }
-    for (let i = 0; i < 5; i++) {
-      const x = (rnd(i) * W + t * (8 + i * 3)) % (W + 20) - 10, y = 30 + rnd(i + 5) * 26 + Math.sin(t * 2 + i) * 2;
-      const f = Math.floor(t * 6 + i) % 2;
-      r(x - 2, y - f, 2, 1, '#ffffff'); r(x, y, 1, 1, '#ffffff'); r(x + 1, y - f, 2, 1, '#ffffff');
-    }
-    // Beyoğlu yamacı + Galata Kulesi
-    for (let x = 0; x < 160; x++) {
-      const top = Math.round(80 + 5 * Math.sin(x / 23) + (x > 120 ? (x - 120) * 0.45 : 0));
-      r(x, top, 1, 101 - top, SIL);
-      if (rnd(x * 3.1) > 0.55) { const bh = 2 + Math.floor(rnd(x * 7.7) * 7); r(x, top - bh, 1, bh, SIL); }
-      if (rnd(x * 5.3) > 0.9) r(x, top + 3 + Math.floor(rnd(x) * 12), 1, 1, LIT);
-    }
-    r(58, 52, 9, 30, SIL); r(56, 57, 13, 2, SIL);
-    for (let i = 0; i < 10; i++) { const w = 1 + i; r(62.5 - w / 2, 42 + i, w, 1, SIL); }
-    r(60, 61, 1, 2, LIT); r(64, 61, 1, 2, LIT); r(62, 68, 1, 2, LIT);
-    // Tarihi yarımada: Süleymaniye + Yeni Cami
-    for (let x = 160; x < W; x++) {
-      const top = Math.round(84 - (x - 160) * 0.06 + 3 * Math.sin(x / 17));
-      r(x, top, 1, 101 - top, SIL);
-      if (rnd(x * 2.3) > 0.6) { const bh = 2 + Math.floor(rnd(x * 4.1) * 5); r(x, top - bh, 1, bh, SIL); }
-      if (rnd(x * 6.7) > 0.9) r(x, top + 3 + Math.floor(rnd(x + 1) * 10), 1, 1, LIT);
-    }
-    r(248, 70, 29, 10, SIL2); semi(262, 70, 13, SIL2); r(261, 53, 2, 4, SIL2);
-    semi(246, 76, 7, SIL2); semi(278, 76, 7, SIL2); semi(240, 80, 4, SIL2); semi(284, 80, 4, SIL2);
-    minaret(234, 42, 80, SIL2); minaret(240, 50, 80, SIL2); minaret(284, 50, 80, SIL2); minaret(290, 42, 80, SIL2);
-    r(186, 88, 22, 12, SIL2); semi(197, 88, 8, SIL2); semi(188, 92, 4, SIL2); semi(206, 92, 4, SIL2);
-    minaret(181, 68, 98, SIL2); minaret(212, 68, 98, SIL2);
-    // su, Galata Köprüsü, vapur
-    r(0, 100, W, 24, '#3d3f74');
-    r(110, 100, 110, 2, '#2a2038'); for (let x = 114; x < 220; x += 12) r(x, 102, 2, 3, '#2a2038');
-    for (let i = 0; i < 14; i++) {
-      const y = 104 + Math.floor(rnd(i) * 19), x = ((rnd(i + 3) * W + t * 6 * (i % 3 + 1)) % W);
-      r(x, y, 6 + Math.floor(rnd(i + 9) * 10), 1, '#565a95');
-    }
-    for (let y = 102; y < 124; y++) {
-      const spread = 4 + (y - 102) * 0.7;
-      const x = 226 + (rnd(y * 7 + Math.floor(t * 6)) - 0.5) * spread * 2;
-      r(x, y, 3, 1, '#f8d27f');
-    }
-    const fx = ((40 + t * 9) % (W + 40)) - 20;
-    r(fx, 112, 18, 3, '#f4f1e8'); r(fx + 1, 115, 16, 1, '#2a2038'); r(fx + 3, 108, 11, 4, '#f4f1e8');
-    r(fx + 4, 109, 9, 1, '#2a3a58'); r(fx + 8, 104, 2, 4, '#1b1b22'); r(fx + 8, 105, 2, 1, '#f2c230');
-    // köprünün beyaz pilonu ve askı kabloları
-    r(298, 0, 4, 112, '#eef1f4'); r(301, 0, 1, 112, '#c4cad1');
+  function minaret(x, top, base, c, balconies = 2) {
+    r(x, top, 2, base - top, c);
+    for (let b = 0; b < balconies; b++) r(x - 1, top + 5 + b * 6, 4, 1, c);
+    r(x, top - 3, 2, 3, c); r(x, top - 6, 1, 3, c);
+  }
+  const rim = x => mix('#5e4766', '#f08a6a', sunNear(x, 120));
+  function dome(cx, by, rad, c) { semi(cx, by, rad, rim(cx)); semi(cx, by, rad - 1, c); }
+  function cloud(cx, cy, w, near) {
+    const body = mix('#4a405e', '#8a5a6e', near), lit = mix('#d08070', '#ffcf90', near), top = mix('#5a4c6c', '#9a6a7e', near);
     for (let i = 0; i < 4; i++) {
-      const y0 = 6 + i * 8, x1 = 150 + i * 30;
-      const n = 298 - x1;
-      for (let k = 0; k < n; k++) r(298 - k, y0 + Math.round(k * (112 - y0) / n), 1, 1, 'rgba(223,227,232,0.5)');
+      const px = cx + rnd(cx + i) * w, pr = 4 + rnd(cy + i * 3) * w * 0.18;
+      glowSpot(px, cy, pr * 1.3, pr * 0.62, body, 2.2);
+      glowSpot(px - pr * 0.3, cy - pr * 0.25, pr * 0.8, pr * 0.35, top, 1.4);
     }
-    // istasyon çatısı
-    r(0, 0, W, 8, '#e9ecef'); r(0, 8, W, 2, '#b7bec6');
-    for (let x = 3; x < W; x += 6) r(x, 0, 1, 8, '#cfd5db');
-    r(20, 10, 1, 3, '#555'); r(80, 10, 1, 3, '#555'); ledBoard(8, 13, 84, 11);
-    // korkuluk + ray yatağı
-    r(0, 112, W, 12, 'rgba(169,196,214,0.28)'); r(0, 112, W, 2, '#e8ecef');
-    for (let x = 0; x < W; x += 24) r(x, 112, 2, 12, '#d0d6db');
-    r(0, 124, W, 16, '#25221e'); r(0, 124, W, 1, '#3a3630');
-    r(0, 131, W, 1, '#8a847b'); r(0, 136, W, 1, '#6c665e');
+    // alt kenar: güneşten ışık alır
+    r(cx + w * 0.15, cy + Math.round(w * 0.09), w * 0.7, 1, lit);
+    r(cx + w * 0.3, cy + Math.round(w * 0.09) + 1, w * 0.4, 1, mix(lit, '#fff0c8', 0.4));
+  }
+  // Ters ışıkta sıkışık şehir dokusu: farklı yükseklikte binalar, çatı kenarında ışık, yanan pencereler
+  function city(x0, x1, ground, seed, tall = () => 8) {
+    let x = x0;
+    while (x < x1) {
+      const w = 3 + Math.floor(rnd(x * 1.3 + seed) * 5), h = 1 + Math.floor(rnd(x * 2.1 + seed) * tall(x));
+      const g = Math.round(ground(x));
+      const body = [SIL, '#43355a', '#3d3152', '#4a3a5e'][Math.floor(rnd(x * 4.7 + seed) * 4)];
+      r(x, g - h, w, 120 - g + h, body);
+      r(x, g - h, w, 1, rim(x));
+      if (rnd(x * 5.9 + seed) > 0.6) r(x + w - 1, g - h, 1, h, mix(body, '#c07a74', sunNear(x, 120) * 0.6));
+      for (let wy = g - h + 2; wy < 101; wy += 3) for (let wx = x + 1; wx < x + w - 1; wx += 2) {
+        if (rnd(wx * 3.3 + wy * 7.1 + seed) > 0.86) r(wx, wy, 1, 1, LITS[Math.floor(rnd(wx + wy) * 4)]);
+      }
+      x += w;
+    }
+  }
+  function suleymaniye(cx, base) {
+    const c = SIL2;
+    minaret(cx - 31, base - 34, base, c, 2); minaret(cx + 30, base - 34, base, c, 2);
+    minaret(cx - 25, base - 44, base, c, 3); minaret(cx + 24, base - 44, base, c, 3);
+    // avlu: alçak duvar, ağaç kümeleri, yamaçtan inen medrese kubbeleri — cami tepeye oturur
+    for (const [tx, tr] of [[cx - 44, 4], [cx - 37, 5], [cx + 36, 5], [cx + 43, 4], [cx - 28, 3], [cx + 28, 3]]) {
+      semi(tx, base + 3, tr, '#2c2a3c'); semi(tx - 1, base + 3, tr - 1, '#363246');
+      r(tx - tr + 1, base + 3 - tr, tr, 1, rim(tx));
+    }
+    r(cx - 40, base - 2, 80, 6, c); r(cx - 40, base - 2, 80, 1, rim(cx));
+    for (let i = 0; i < 5; i++) { dome(cx + 46 + i * 6, base + 3 + i * 2, 2, c); r(cx + 44 + i * 6, base + 3 + i * 2, 6, 3 + i, c); }
+    r(cx - 22, base - 9, 44, 13, c); r(cx - 22, base - 9, 44, 1, rim(cx));
+    for (let i = -18; i <= 18; i += 6) r(cx + i, base - 6, 2, 3, '#4a3a5c');
+    dome(cx - 19, base - 9, 3, c); dome(cx + 19, base - 9, 3, c);
+    dome(cx - 13, base - 9, 7, c); dome(cx + 13, base - 9, 7, c);
+    r(cx - 10, base - 14, 20, 5, c);
+    dome(cx, base - 14, 12, c);
+    r(cx, base - 30, 1, 4, c); r(cx - 1, base - 28, 3, 1, c);
+    for (let i = -8; i <= 8; i += 3) r(cx + i, base - 12, 1, 2, '#ffcf6e');
+  }
+  function beyazitTower(x, base) {
+    r(x, base - 38, 3, 38, SIL2); r(x + 2, base - 38, 1, 38, rim(x));
+    r(x - 1, base - 41, 5, 3, SIL2); r(x - 1, base - 41, 5, 1, rim(x));
+    r(x, base - 44, 3, 3, SIL2); r(x + 1, base - 47, 1, 3, SIL2);
+    r(x, base - 36, 3, 1, '#ff8a5a');
+  }
+
+  function halicBack() {
+    for (let y = 0; y < 101; y++) {
+      let i = 0; while (i < SKY.length - 2 && y >= SKY[i + 1][0]) i++;
+      const [y0, c0] = SKY[i], [y1, c1] = SKY[i + 1], k = clamp((y - y0) / (y1 - y0));
+      for (let x = 0; x < W; x++) r(x, y, 1, 1, k > bayer(x, y) ? c1 : c0);
+    }
+    glowSpot(SUN_X, SUN_Y, 150, 46, '#e8a07e', 0.7);
+    glowSpot(SUN_X, SUN_Y, 80, 30, '#f8c086', 0.9);
+    glowSpot(SUN_X, SUN_Y, 34, 18, '#ffe2a8', 1.1);
+    for (const [cx, cy, w] of [[20, 14, 46], [96, 24, 40], [150, 10, 54], [232, 20, 48], [282, 40, 34], [130, 52, 30], [52, 44, 26]]) {
+      cloud(cx, cy, w, clamp(1 - Math.hypot(cx + w / 2 - SUN_X, (cy - SUN_Y) * 1.6) / 210));
+    }
+    for (let dy = -10; dy <= 10; dy++) {
+      const w = Math.round(Math.sqrt(100 - dy * dy));
+      r(SUN_X - w, SUN_Y + dy, w * 2, 1, mix('#fffbe6', '#ffc670', (dy + 10) / 20));
+    }
+    // Eyüp tarafı: puslu uzak tepeler, küçük minareler
+    for (let x = 0; x < W; x++) {
+      const top = Math.round(93 + 1.6 * Math.sin(x / 21) + 1.2 * Math.sin(x / 6.1));
+      r(x, top, 1, 101 - top, mix('#8a6a88', '#e0a088', sunNear(x, 90)));
+      if (rnd(x * 8.3) > 0.88) r(x, top + 1, 1, 1, '#ffd8a0');
+    }
+    minaret(150, 84, 93, '#7a5c7c', 1); minaret(158, 86, 93, '#7a5c7c', 1);
+    // su: ufukta gökyüzünün sıcak rengini yansıtır, öne doğru koyulaşır
+    for (let y = 100; y < 124; y++) {
+      const k = (y - 100) / 24;
+      for (let x = 0; x < W; x++) {
+        const warm = sunNear(x, 110) * (1 - k);
+        r(x, y, 1, 1, k * 1.15 > bayer(x, y) ? '#262850' : warm > bayer(x + 2, y) ? '#9a6a86' : '#4c4678');
+      }
+    }
+    // Atatürk (Unkapanı) Köprüsü: alçak, çok ayaklı
+    r(96, 97, 224, 2, '#3a2e48'); r(96, 97, 224, 1, rim(160));
+    for (let x = 100; x < W; x += 11) { r(x, 99, 2, 3, '#2e2540'); r(x, 102, 2, 1, '#3a3462'); }
+    for (let x = 98; x < W; x += 7) r(x, 96, 1, 1, '#ffd890');
+    // iki yaka: tarihi yarımada (sol) ve Kasımpaşa (sağ)
+    for (let x = 0; x < 168; x++) { const g = Math.round(hillL(x)); r(x, g, 1, 101 - g, SIL); }
+    city(0, 166, x => hillL(x) + 2, 3, x => Math.abs(x - 74) < 50 ? 2 : Math.abs(x - 74) < 64 ? 5 : 9);
+    suleymaniye(74, Math.round(hillL(74)) + 1);
+    beyazitTower(24, Math.round(hillL(24)) + 1);
+    for (let x = 212; x < W; x++) { const g = Math.round(hillR(x)); r(x, g, 1, 101 - g, SIL); }
+    city(214, W, x => hillR(x) + 2, 11);
+    // kıyı şeridi
+    r(0, 100, 168, 1, '#2a2238'); r(212, 100, 108, 1, '#2a2238');
+    for (let x = 4; x < 168; x += 6) r(x, 99, 1, 1, '#ffe2a0');
+    for (let x = 214; x < W; x += 6) r(x, 99, 1, 1, '#ffe2a0');
+  }
+
+  // Ön katman: köprünün beyaz iğne pilonu, eğik taşıyıcı borular, çatı, korkuluk, raylar
+  function halicFront() {
+    for (let y = 0; y < 112; y++) {
+      const w = Math.max(1, Math.round(1 + (y / 112) * 5));
+      r(304 - w / 2, y, w, 1, '#eef1f4');
+      r(304 - w / 2, y, 1, 1, '#ffe2b8');
+      if (w > 2) r(304 + w / 2 - 1, y, 1, 1, '#b8c0c8');
+    }
+    for (let i = 0; i < 5; i++) {
+      const y0 = 4 + i * 7, x1 = 130 + i * 28, n = 302 - x1;
+      for (let k = 0; k < n; k++) r(302 - k, y0 + Math.round(k * (112 - y0) / n), 1, 1, 'rgba(255,226,190,0.5)');
+    }
+    r(0, 0, W, 8, '#d9dde2'); r(0, 0, W, 1, '#c3c9d0'); r(0, 8, W, 2, '#a7aeb6');
+    for (let x = 3; x < W; x += 6) r(x, 0, 1, 8, '#c6ccd3');
+    r(0, 10, W, 2, 'rgba(30,16,40,0.3)');
+    r(20, 10, 1, 3, '#555'); r(80, 10, 1, 3, '#555');
+    for (const sx of [8, 262]) {        // eğik beyaz borular (peron çatısını taşır)
+      for (let y = 10; y < 124; y++) {
+        const x = Math.round(sx + (124 - y) * 0.16);
+        r(x, y, 4, 1, '#e8ecf0'); r(x, y, 1, 1, '#ffe8c8'); r(x + 3, y, 1, 1, '#9aa3ad');
+      }
+      r(sx - 1, 121, 6, 3, '#8a929c');
+    }
+    r(0, 112, W, 12, 'rgba(169,196,214,0.26)'); r(0, 112, W, 2, '#e8ecef');
+    for (let x = 0; x < W; x++) if (sunNear(x, 70) > bayer(x, 0) + 0.2) r(x, 112, 1, 1, '#fff2c8');
+    for (let x = 0; x < W; x += 24) { r(x, 112, 2, 12, '#d0d6db'); r(x + 1, 113, 1, 11, '#a8b0b8'); }
+    trackBed();
+  }
+
+  function drawHalicView(t) {
+    layer('halic-back', halicBack);
+    for (let i = 0; i < 10; i++) {
+      const x = Math.floor(rnd(i + 40) * W), y = Math.floor(rnd(i + 80) * 9);
+      if (Math.sin(t * (1.2 + rnd(i) * 2) + i * 1.7) > 0.2) r(x, y, 1, 1, '#c9c8ee');
+    }
+    for (let i = 0; i < 6; i++) {   // martılar
+      const x = (rnd(i) * W + t * (7 + i * 3)) % (W + 20) - 10, y = 34 + rnd(i + 5) * 30 + Math.sin(t * 1.6 + i) * 2;
+      const f = Math.floor(t * 5 + i) % 2;
+      r(x - 2, y - f, 2, 1, '#2a1e34'); r(x, y, 1, 1, '#2a1e34'); r(x + 1, y - f, 2, 1, '#2a1e34');
+    }
+    // dalgacıklar, iki yakanın ışıklarının titrek yansımaları, güneş yolu
+    for (let i = 0; i < 18; i++) {
+      const y = 104 + Math.floor(rnd(i) * 19), x = ((rnd(i + 3) * W + t * 5 * (i % 3 + 1)) % W);
+      r(x, y, 5 + Math.floor(rnd(i + 9) * 12), 1, Math.abs(x - SUN_X) < 60 ? '#c8908a' : '#5a5894');
+    }
+    for (let i = 0; i < 22; i++) {
+      const x = Math.floor(rnd(i + 200) * W);
+      if (Math.abs(x - SUN_X) < 16 || (x > 168 && x < 212)) continue;
+      for (let k = 0; k < 5; k++) if (rnd(i * 31 + k + Math.floor(t * 4)) > 0.4) r(x - (k % 2), 102 + k * 3, 2, 1, k < 2 ? LIT : '#a8784e');
+    }
+    for (let y = 101; y < 124; y++) {
+      const spread = 3 + (y - 101) * 1.0;
+      for (let j = 0; j < 3; j++) {
+        const x = SUN_X + (rnd(y * 7 + j * 13 + Math.floor(t * 5)) - 0.5) * spread * 2;
+        r(x, y, 1 + j * 2, 1, j === 0 ? '#ffffff' : j === 1 ? '#fff0c0' : '#f8c070');
+      }
+    }
+    // Şehir Hatları vapuru: dümen suyu, yansıma, yanan pencereler, duman
+    const fx = Math.round(((30 + t * 7) % (W + 40)) - 20);
+    for (let k = 1; k < 7; k++) r(fx - k * 5, 116 + (k % 2), 3, 1, 'rgba(255,255,255,' + (0.5 - k * 0.06).toFixed(2) + ')');
+    r(fx + 1, 117, 20, 2, 'rgba(244,241,232,0.18)'); r(fx + 4, 120, 13, 1, 'rgba(255,210,122,0.22)');
+    r(fx, 112, 22, 4, '#f4f1e8'); r(fx, 114, 22, 1, '#24304a'); r(fx + 1, 116, 20, 1, '#2a2038');
+    r(fx + 3, 107, 15, 5, '#f4f1e8'); r(fx + 3, 109, 15, 1, '#24304a');
+    for (let k = 0; k < 6; k++) r(fx + 4 + k * 2, 109, 1, 1, '#ffd27a');
+    r(fx + 10, 102, 3, 5, '#1b1b22'); r(fx + 10, 103, 3, 1, '#f2c230');
+    for (let k = 0; k < 4; k++) {
+      const a = (t * 0.6 + k / 4) % 1;
+      r(fx + 10 - a * 14, 100 - a * 14, 2 + Math.round(a * 3), 2, 'rgba(225,210,225,' + (0.5 * (1 - a)).toFixed(2) + ')');
+    }
+    layer('halic-front', halicFront);
+    ledBoard(8, 13, 84, 11);
   }
 
   // ---------- tren ----------
@@ -454,11 +636,24 @@
     r(cx, 59 + dy, CAR_W, 79, '#cdd1d7'); r(cx, 59 + dy, CAR_W, 2, '#e6e9ed');
     r(cx, 104 + dy, CAR_W, 4, '#1f9a4a'); r(cx, 108 + dy, CAR_W, 1, '#15753a');
     r(cx, 126 + dy, CAR_W, 12, '#9ca2aa'); r(cx, 126 + dy, CAR_W, 1, '#80868e');
+    r(cx, 132 + dy, CAR_W, 6, '#878d95');
+    r(cx, 99 + dy, CAR_W, 1, '#b6bbc2'); r(cx, 121 + dy, CAR_W, 1, '#b3b8bf');
+    for (let x = 4; x < CAR_W; x += 8) r(cx + x, 123 + dy, 1, 1, '#a9aeb6');
+    for (let i = 0; i < 4; i++) { r(cx + 24 + i * 62, 49 + dy, 24, 3, '#585d64'); r(cx + 24 + i * 62, 49 + dy, 24, 1, '#7d838b'); }
     for (const [wx, ww] of [[8, 34], [92, 36], [132, 36], [218, 34]]) {
       const x = cx + wx, y = 67 + dy;
       r(x - 1, y - 1, ww + 2, 32, '#6d737b');
       r(x, y, ww, 30, '#c9c2a4'); r(x, y, ww, 3, '#fff6d8');
       r(x, y + 9, ww, 12, '#26323d'); r(x, y + 21, ww, 9, '#2b6e58');
+      // içerideki yolcular
+      for (let p = 0; p < 2; p++) {
+        const s = k * 17 + wx + p * 5;
+        if (rnd(s) < 0.4) continue;
+        const px = x + 3 + p * Math.floor(ww / 2) + Math.floor(rnd(s + 1) * (ww / 2 - 10));
+        r(px, y + 16, 7, 5, ['#3b5f9e', '#7a2f3a', '#2f6a52', '#6a4a8a', '#a06a2a'][Math.floor(rnd(s + 3) * 5)]);
+        r(px + 1, y + 11, 5, 5, ['#e8b48a', '#c98e66', '#8a5a3a'][Math.floor(rnd(s + 4) * 3)]);
+        r(px + 1, y + 10, 5, 2, ['#2b1d16', '#4a3226', '#1a1a1a', '#8a5a2a'][Math.floor(rnd(s + 2) * 4)]);
+      }
       r(x + 3, y + 4, 1, 12, 'rgba(255,255,255,0.35)'); r(x + 5, y + 4, 1, 7, 'rgba(255,255,255,0.25)');
     }
     for (let di = 0; di < DOORS.length; di++) {
@@ -468,6 +663,12 @@
       if (hook && k === 1 && di === 0) hook(dx, dy);
       const o = Math.round(open * 16);
       drawLeaf(dx - o, y); drawLeaf(dx + 17 + o, y);
+    }
+    // gövdede ekrana sabit parıltı: tren kayarken üstünden geçer
+    for (const S of [64, 238]) for (let yy = 59; yy < 138; yy++) {
+      const sx = Math.round(S + (yy - 59) * 0.35);
+      if (sx < cx || sx >= cx + CAR_W - 3) continue;
+      r(sx, yy + dy, 3, 1, 'rgba(255,255,255,0.2)'); r(sx + 5, yy + dy, 1, 1, 'rgba(255,255,255,0.14)');
     }
   }
   function drawTrain(tx, open, dy, hook) {
@@ -613,6 +814,154 @@
     drawPlatform();
     if (!inside) student('back', 148, feet, 2, { frame });
     drawSign(ROUTE.start);
+  }
+
+  // ---------- açılış: Haliç'e bakan öğrenci (yavaş, yumuşak an) ----------
+  // Güneşe karşı duran karakter: gövde koyulaşır, güneşe bakan kenarlar turuncu parlar
+  function backlit(rows, x, y, sc) {
+    const on = (rx, ry) => ry >= 0 && ry < rows.length && rx >= 0 && rx < rows[ry].length && rows[ry][rx] !== '.';
+    spr(rows, x, y, sc);
+    for (let ry = 0; ry < rows.length; ry++) for (let rx = 0; rx < rows[ry].length; rx++) {
+      if (!on(rx, ry)) continue;
+      const px = x + rx * sc, py = y + ry * sc;
+      r(px, py, sc, sc, 'rgba(34,20,50,0.5)');
+      if (!on(rx + 1, ry)) r(px + sc - 1, py, 1, sc, '#ffb070');
+      if (!on(rx, ry - 1)) r(px, py, sc, 1, '#ffc890');
+    }
+  }
+  // Güneş ışığında süzülen sıcak zerreler
+  function sunMotes(t, n) {
+    for (let i = 0; i < n; i++) {
+      const x = (rnd(i + 300) * W + t * (2 + rnd(i) * 4) + Math.sin(t * 0.8 + i) * 5 + W) % W;
+      const y = (rnd(i + 400) * H - t * (1.5 + rnd(i + 1) * 3) + H * 8) % H;
+      r(x, y, 1, 1, rnd(i + 7) > 0.7 ? '#fff2c8' : '#ffc888');
+      if (i % 6 === 0) { r(x - 1, y, 3, 1, 'rgba(255,220,160,0.35)'); r(x, y - 1, 1, 3, 'rgba(255,220,160,0.35)'); }
+    }
+  }
+  // Mercek parlaması: güneşten yatay uzanan dither'lı ışık çizgisi
+  function flare(sx, sy, k) {
+    for (let x = -80; x <= 80; x++) if (1 - Math.abs(x) / 80 > bayer(sx + x, sy) * 1.6) r(sx + x, sy, 1, 1, 'rgba(255,226,180,' + (0.5 * k).toFixed(2) + ')');
+  }
+
+  // 0a) Arkadan: Haliç'e bakıyor
+  function sceneGaze(t) {
+    drawHalicView(t);
+    drawPlatform();
+    const rows = BACK_TOP.concat(LEGS_BACK.idle), sc = 4;
+    const x = 88, y = 94 + Math.round(Math.sin(t * 1.3) * 0.6);
+    backlit(rows, x, y, sc);
+    const wv = Math.round(Math.sin(t * 2.1) * 1.2);   // rüzgârda uçuşan saç
+    r(x + 7 * sc + wv, y - 2, 3, 2, '#2b1d16'); r(x + 7 * sc + wv + 2, y - 2, 1, 2, '#ffb070');
+    r(x + 3 * sc - wv, y + 1, 2, 2, '#2b1d16');
+    sunMotes(t, 26);
+    flare(SUN_X, SUN_Y, 0.8 + 0.2 * Math.sin(t * 1.1));
+  }
+
+  // 0b) Yakın plan: güneş gözlerine vuruyor
+  // Öğrencinin arkası: karşı yaka (Beyoğlu + Galata Kulesi) gün batımının pembe ışığında, odak dışı
+  function glowBackdrop() {
+    const SK2 = [[0, '#3e3d6a'], [30, '#6a5684'], [60, '#a8708a'], [86, '#d89088']];
+    for (let y = 0; y < 100; y++) {
+      let i = 0; while (i < SK2.length - 2 && y >= SK2[i + 1][0]) i++;
+      const [y0, c0] = SK2[i], [y1, c1] = SK2[i + 1], k = clamp((y - y0) / (y1 - y0));
+      for (let x = 0; x < W; x++) r(x, y, 1, 1, k > bayer(x, y) ? c1 : c0);
+    }
+    // flu kıyı: yumuşak, dither'lı kenarlı bina kütleleri
+    const TX = 262;                                     // Galata Kulesi (sağda, tepenin üstünde)
+    for (let x = 0, n = 0; x < W; n++) {
+      const w = 6 + Math.floor(rnd(x * 1.9 + 5) * 10);
+      const top = 78 + Math.floor(rnd(x * 2.7 + 1) * 12) - Math.round(Math.max(0, 50 - Math.abs(x - TX)) * 0.25);
+      const body = n % 3 === 0 ? '#a8768e' : n % 3 === 1 ? '#946882' : '#9e7088';
+      for (let y = top - 3; y < 108; y++) for (let xx = x; xx < x + w && xx < W; xx++) {
+        if ((y - top + 3) / 4 > bayer(xx, y)) r(xx, y, 1, 1, xx - x < 2 ? '#c890a0' : body);   // yumuşak üst kenar, güneş alan sol yüz
+      }
+      for (let k = 0; k < w / 3; k++) if (rnd(x * 3.1 + k) > 0.55) r(x + 1 + Math.floor(rnd(x + k) * (w - 2)), top + 3 + Math.floor(rnd(x * 7 + k) * 18), 1, 1, '#f0b8a8');
+      x += w;
+    }
+    // Galata Kulesi, flu: taş gövde (güneşe bakan yüz pembe), koyu sivri külah
+    for (let y = 38; y < 80; y++) for (let x = TX - 10; x < TX + 10; x++) {
+      const half = y < 52 ? (y - 38) * 0.5 : y < 55 ? 8 : 6.5;
+      const d = Math.abs(x - TX) - half;
+      if (d < 1.5 && (d < -1 || (1.5 - d) / 2.5 > bayer(x, y))) {
+        r(x, y, 1, 1, y < 52 ? (x < TX - 1 ? '#8a5a76' : '#5e4266') : y < 55 ? '#e0b0b0' : x < TX ? '#e0a8a8' : '#b08098');
+      }
+    }
+    for (let y = 58; y < 76; y += 6) for (let x = TX - 4; x <= TX + 3; x += 3) r(x, y, 1, 2, '#7a5272');
+    // deniz: ışık yansımalarından iri, yumuşak bokeh daireleri
+    for (let y = 106; y < H; y++) for (let x = 0; x < W; x++) r(x, y, 1, 1, (y - 106) / 30 > bayer(x, y) ? '#3e3a66' : '#6a5684');
+    for (const [x, y, rad, c] of [[20, 118, 7, '#f0b88a'], [64, 128, 10, '#e8a07a'], [250, 122, 9, '#f8c890'], [292, 140, 12, '#d89a7a'],
+      [38, 150, 11, '#c88a7a'], [230, 160, 8, '#f0c898'], [300, 30, 9, '#f8d8a8'], [24, 20, 7, '#e8c0a0']]) {
+      glowSpot(x, y, rad, rad, c, 2.2);
+      glowSpot(x - rad * 0.3, y - rad * 0.3, rad * 0.4, rad * 0.4, mix(c, '#ffffff', 0.35), 1.4);
+    }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {   // soldan vuran ışık hüzmesi
+      const band = x + y * 0.7;
+      if (band > 40 && band < 120 && bayer(x, y) < 0.35) r(x, y, 1, 1, 'rgba(255,210,160,0.22)');
+    }
+  }
+  // Martı (sağa uçar). f: 0 kanat yukarı, 1 düz, 2 aşağı. Batan güneş alttan aydınlatır.
+  function gull(x, y, f, s) {
+    const W1 = '#fff4ea', G1 = '#c8b4bc', K = '#3a2a3a', L = '#ffc890';
+    const R = (a, b, w, h, c) => r(Math.round(x + a * s), Math.round(y + b * s), w * s, h * s, c);
+    R(-3, 0, 7, 2, W1); R(-3, 1, 7, 1, L); R(4, -1, 2, 2, W1); R(6, 0, 1, 1, '#f2a030'); R(5, -1, 1, 1, K); R(-5, 0, 2, 1, G1);
+    if (f === 0) { R(-1, -1, 4, 1, W1); R(-2, -2, 3, 1, W1); R(-3, -3, 3, 1, G1); R(-4, -4, 2, 1, K); }
+    else if (f === 1) { R(-2, -1, 5, 1, W1); R(-6, -1, 4, 1, G1); R(-8, -1, 2, 1, K); }
+    else { R(-1, 2, 4, 1, G1); R(-2, 3, 3, 1, G1); R(-3, 4, 2, 1, K); }
+  }
+  function sceneGlow(t) {
+    layer('glow-bg', glowBackdrop);
+    gull(W + 10 - t * 26, 22 + Math.sin(t * 0.9) * 3, [0, 1, 2, 1][Math.floor(t * 1.5) % 4], 1);           // uzaktaki martı
+    gull(-30 + t * 52, 58 - t * 4 + Math.sin(t * 1.3) * 4, t < 2 || t > 3.4 ? [0, 1, 2, 1][Math.floor(t * 5) % 4] : 1, 2); // yakından süzülen
+    const S = 5, ox = 100, oy = 46;
+    const P = (x, y, w, h, c) => r(ox + x * S, oy + y * S, w * S, h * S, c);
+    const HC = '#2b1d16', RIM = '#ff9a5a', SK = '#f4b98c', SKL = '#ffd4aa', SD = '#c98a66';
+    // gövde, sırt çantası askıları
+    P(1, 21, 22, 6, '#d9573b'); P(0, 23, 24, 4, '#d9573b'); P(0, 21, 5, 6, '#f07a52');
+    P(2, 22, 2, 5, '#2f4a7a'); P(20, 22, 2, 5, '#2f4a7a'); P(2, 22, 1, 5, '#5a7ab0');
+    P(9, 18, 6, 4, SD); P(5, 20, 14, 2, '#a83e2a'); P(7, 22, 10, 1, '#a83e2a');
+    P(9, 22, 1, 4, '#f3efe6'); P(14, 22, 1, 4, '#f3efe6');
+    // yüz: sol taraf ışıkta, sağ taraf gölgede
+    P(5, 5, 14, 15, SK); P(5, 5, 4, 15, SKL); P(18, 6, 1, 13, SD);
+    for (let y = oy + 5 * S; y < oy + 20 * S; y++) for (let x = ox + 9 * S; x < ox + 11 * S; x++) {
+      if ((ox + 11 * S - x) / (2 * S) > bayer(x, y)) r(x, y, 1, 1, SKL);   // ışıktan gölgeye dither'lı geçiş
+    }
+    P(4, 10, 1, 4, SKL); P(19, 10, 1, 4, SD);
+    P(7, 0, 10, 1, HC); P(5, 1, 14, 1, HC); P(4, 2, 16, 4, HC); P(3, 4, 2, 6, HC); P(19, 4, 2, 6, HC);
+    P(5, 6, 3, 1, HC); P(9, 6, 4, 1, HC); P(14, 6, 4, 1, HC); P(5, 7, 1, 1, HC); P(11, 7, 1, 1, HC); P(17, 7, 1, 1, HC);
+    P(8, 1, 4, 1, PAL.H); P(6, 2, 3, 1, PAL.H);
+    r(ox + 3 * S, oy + 4 * S, 1, 6 * S, RIM); r(ox + 4 * S, oy + 2 * S, 1, 2 * S, RIM); r(ox + 5 * S, oy + S, 2 * S, 1, RIM); r(ox + 7 * S, oy, 3 * S, 1, RIM);
+    const wv = Math.sin(t * 1.7);                       // saç ucu esintide
+    P(15 + (wv > 0.3 ? 1 : 0), -1, 2, 1, HC); r(ox + (15 + (wv > 0.3 ? 1 : 0)) * S, oy - S, 2 * S, 1, RIM);
+    const smile = t > 2.8, look = t > 4.1 ? 3 : 0;
+    P(7, smile ? 8 : 9, 3, 1, HC); P(14, smile ? 8 : 9, 3, 1, HC);
+    const blink = t > 2.0 && t < 2.18;
+    for (const ex of [7, 14]) {
+      const x0 = ox + ex * S, y0 = oy + 11 * S;
+      if (blink) { P(ex, 11, 3, 2, SK); r(x0, y0 + S, 3 * S, 1, '#3a2418'); continue; }
+      r(x0, y0, 3 * S, 2 * S, '#fff4e6');
+      const cx = x0 + Math.round(1.5 * S) + look, cy = y0 + S;
+      r(cx - 5, cy - 5, 10, 10, '#5a3422'); r(cx - 4, cy - 4, 8, 8, '#7a4a2a'); r(cx - 4, cy + 2, 8, 2, '#a0643a');
+      r(cx - 2, cy - 2, 4, 4, '#1a0f0a');
+      r(cx - 4, cy - 4, 2, 2, '#ffffff');                     // ışık noktası
+      const p = 0.5 + 0.5 * Math.sin(t * 2.4);
+      r(cx + 1, cy + 1, 3, 2, '#ffb050'); r(cx + 2, cy + 1, 1, 1, p > 0.5 ? '#ffffff' : '#fff0c0'); // gözdeki güneş
+      const arm = 2 + Math.round(p * 3);                      // güneşin gözde çaktığı yıldız parıltısı
+      r(cx + 2 - arm, cy + 1, arm * 2 + 1, 1, 'rgba(255,246,216,0.85)'); r(cx + 2, cy + 1 - arm, 1, arm * 2 + 1, 'rgba(255,246,216,0.85)');
+      r(cx - 4, cy + 4, 8, 1, '#3a2030'); r(cx - 2, cy + 3, 1, 1, '#3a2030'); r(cx + 2, cy + 3, 1, 1, '#3a2030'); // gözdeki siluet
+      r(x0, y0 - 1, 3 * S, 1, '#3a2418');                     // kirpik çizgisi
+      r(x0, y0 + 2 * S, 3 * S, 1, SD);
+    }
+    P(11, 14, 2, 1, SD); P(12, 13, 1, 1, SD); r(ox + 11 * S, oy + 13 * S, 2, 3, '#ffe6c8');
+    P(6, 14, 2, 1, '#f29a7a'); P(16, 14, 2, 1, '#e08a72');
+    P(10, 16, 4, 1, PAL.m);
+    if (smile) { P(9, 15, 1, 1, PAL.m); P(14, 15, 1, 1, PAL.m); r(ox + 10 * S, oy + 17 * S, 4 * S, 1, '#ffd0a8'); }
+    P(7, 19, 10, 1, '#d99a72');
+    // yüzde sıcak ışık + sudan yansıyan, yavaşça kayan parıltı
+    glowSpot(ox + 7 * S, oy + 10 * S, 52, 62, 'rgba(255,196,130,0.2)', 0.9);
+    const sy = Math.round(oy + (9 + Math.sin(t * 0.9) * 4) * S);
+    for (let x = ox + 5 * S; x < ox + 19 * S; x++) for (let y = sy; y < sy + 3; y++) if (bayer(x, y) < 0.3) r(x, y, 1, 1, 'rgba(255,240,205,0.35)');
+    sunMotes(t + 7, 30);
+    flare(36, 40, 0.6);
   }
 
   // 2) Vagon içi: arkadan, başını kaldırır
@@ -792,24 +1141,101 @@
     ctx.globalAlpha = 1;
   }
 
+  // ---------- ışık geçişi: parlama (bloom) + renk tonu + vinyet ----------
+  // Parlak pikseller (lamba, güneş, LED, pencere) yarım çözünürlükte bulanıklaştırılıp
+  // geri eklenir; ekleme Bayer ile basamaklı yapılır, böylece hale de piksel-art kalır.
+  const W2 = W >> 1, H2 = H >> 1;
+  const glowA = new Float32Array(W2 * H2 * 3), glowB = new Float32Array(W2 * H2 * 3);
+  const DITH = new Float32Array(W * H), FALL = new Float32Array(W * H); // piksel başına dither eşiği ve vinyet düşüşü
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const dx = (x - W / 2) / (W / 2), dy = (y - H / 2) / (H / 2);
+    DITH[y * W + x] = bayer(x, y);
+    FALL[y * W + x] = clamp((dx * dx * 0.7 + dy * dy - 0.3) / 1.1);
+  }
+  function grade(t) {
+    if (t < 5.9) return FROM_HALIC
+      ? { th: 232, bloom: 1.2, tint: [1.05, 0.98, 0.93], vig: 0.5 }
+      : { th: 242, bloom: 0.8, tint: [1, 1, 1.02], vig: 0.4 };
+    if (t < 9.6) return { th: 232, bloom: 0.9, tint: [1.03, 1, 0.96], vig: 0.45 };
+    if (t < 12.6) return { th: 255, bloom: 0, tint: [1, 1, 0.98], vig: 0.3 };
+    if (t < 15.8) return { th: 232, bloom: 0.9, tint: [1.03, 1, 0.96], vig: 0.45 };
+    if (t < 26) return { th: 242, bloom: 0.8, tint: [0.98, 1, 1.03], vig: 0.4 };
+    return { th: 150, bloom: 1.5, tint: [1, 1, 1], vig: 0.55 };
+  }
+  function boxBlur(src, dst, horiz, rad) {
+    const n = horiz ? W2 : H2, m = horiz ? H2 : W2, inv = 1 / (rad * 2 + 1);
+    for (let j = 0; j < m; j++) for (let c = 0; c < 3; c++) {
+      const at = i => ((horiz ? j * W2 + i : i * W2 + j) * 3) + c;
+      let s = 0;
+      for (let i = -rad; i <= rad; i++) s += src[at(Math.min(n - 1, Math.max(0, i)))];
+      for (let i = 0; i < n; i++) {
+        dst[at(i)] = s * inv;
+        s += src[at(Math.min(n - 1, i + rad + 1))] - src[at(Math.max(0, i - rad))];
+      }
+    }
+  }
+  const GRADE_GAZE = { th: 226, bloom: 1.3, tint: [1.06, 0.98, 0.92], vig: 0.55 };
+  const GRADE_GLOW = { th: 232, bloom: 1.2, tint: [1.08, 0.99, 0.9], vig: 0.6 };
+  function post(g) {
+    const img = ctx.getImageData(0, 0, W, H), d = img.data;
+    if (g.bloom > 0) {
+      const span = 255 - g.th;
+      for (let y2 = 0; y2 < H2; y2++) for (let x2 = 0; x2 < W2; x2++) {
+        let R = 0, G = 0, B = 0;
+        for (let k = 0; k < 4; k++) {
+          const o = (((y2 * 2 + (k >> 1)) * W) + x2 * 2 + (k & 1)) * 4, pr = d[o], pg = d[o + 1], pb = d[o + 2];
+          const v = Math.max(0.2126 * pr + 0.7152 * pg + 0.0722 * pb, 0.92 * Math.max(pr, pg, pb));
+          const w = clamp((v - g.th) / span);
+          R += pr * w; G += pg * w; B += pb * w;
+        }
+        const o = (y2 * W2 + x2) * 3;
+        glowA[o] = R / 4; glowA[o + 1] = G / 4; glowA[o + 2] = B / 4;
+      }
+      boxBlur(glowA, glowB, true, 4); boxBlur(glowB, glowA, false, 4);
+      boxBlur(glowA, glowB, true, 4); boxBlur(glowB, glowA, false, 4);
+    }
+    for (let i = 0, o = 0; i < W * H; i++, o += 4) {
+      const b = DITH[i], f = Math.floor((1 - g.vig * FALL[i]) * 24 + b) / 24;
+      const gi = (((i / W | 0) >> 1) * W2 + ((i % W) >> 1)) * 3;
+      for (let c = 0; c < 3; c++) {
+        let v = d[o + c] * g.tint[c];
+        const gl = glowA[gi + c] * g.bloom / 255;
+        if (gl > 0.05) v += Math.floor(gl * 12 + b) * 21; // çok zayıf haleyi atla: uzakta kumlanma olmasın
+        d[o + c] = v * f;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
   // ---------- zaman çizelgesi ----------
-  const TOTAL = 29.2;
-  // Sahne bazında tempo: [bitiş zamanı, hız çarpanı]. Toplam ≈ 15.5 sn.
-  const PACE = [...(FROM_HALIC ? [[1.4, 1.0]] : []), [5.9, 2.0], [7.6, 1.7], [9.6, 1.5], [12.6, 2.0], [15.8, 1.8], [19.6, 1.45], [22.6, 1.9], [26.0, 2.2], [99, 1.6]];
-  const pace = t => { for (const [end, k] of PACE) if (t < end) return k; return 1; };
+  // Haliç'ten başlayınca önce yavaş bir açılış (GAZE: arkadan bakış, GLOW: yüz); sonra asıl
+  // sekans M0'dan (öğrenci zaten peronda) devam eder ve hızlanır. mainT: asıl sekansın saati.
+  const GAZE = FROM_HALIC ? 4.5 : 0, GLOW = FROM_HALIC ? 5.0 : 0, PRE = GAZE + GLOW, M0 = FROM_HALIC ? 1.0 : 0;
+  const mainT = t => t - PRE + M0;
+  const TOTAL = PRE - M0 + 29.2;
+  // Asıl sekansın tempo tablosu: [bitiş zamanı, hız çarpanı]. Açılış gerçek hızda oynar.
+  const PACE = [[1.4, 1.4], [5.9, 2.0], [7.6, 1.7], [9.6, 1.5], [12.6, 2.0], [15.8, 1.8], [19.6, 1.45], [22.6, 1.9], [26.0, 2.2], [99, 1.6]];
+  const pace = t => { if (t < PRE) return 1; const m = mainT(t); for (const [end, k] of PACE) if (m < end) return k; return 1; };
   function renderFrame(t) {
     clock = t;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
-    if (t < 5.9) sceneYenikapi(t);
-    else if (t < 7.6) sceneRide(t - 5.9);
-    else if (t < 9.6) sceneFace(t - 7.6);
-    else if (t < 12.6) sceneMap(t - 9.6);
-    else if (t < 15.8) sceneArrive(t - 12.6);
-    else if (t < 26.0) sceneVezneciler(t - 15.8);
-    else sceneTitle(t - 26.0);
-    let a = t < 0.7 ? 1 - t / 0.7 : 0;
-    for (const c of [5.9, 12.6, 15.8, 26.0]) { const d = Math.abs(t - c); if (d < 0.2) a = Math.max(a, 1 - d / 0.2); }
+    const m = mainT(t);
+    if (t < GAZE) sceneGaze(t);
+    else if (t < PRE) sceneGlow(t - GAZE);
+    else if (m < 5.9) sceneYenikapi(m);
+    else if (m < 7.6) sceneRide(m - 5.9);
+    else if (m < 9.6) sceneFace(m - 7.6);
+    else if (m < 12.6) sceneMap(m - 9.6);
+    else if (m < 15.8) sceneArrive(m - 12.6);
+    else if (m < 26.0) sceneVezneciler(m - 15.8);
+    else sceneTitle(m - 26.0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    try { post(t < GAZE ? GRADE_GAZE : t < PRE ? GRADE_GLOW : grade(m)); } catch (e) { /* ışık geçişi olmadan da çalışır */ }
+    const fadeIn = PRE ? 1.4 : 0.7;
+    let a = t < fadeIn ? 1 - t / fadeIn : 0;
+    if (PRE) for (const [c, w] of [[GAZE, 0.5], [PRE, 0.3]]) { const d = Math.abs(t - c); if (d < w) a = Math.max(a, 1 - d / w); }
+    for (const c of [5.9, 12.6, 15.8, 26.0]) { const d = Math.abs(m - c); if (d < 0.2) a = Math.max(a, 1 - d / 0.2); }
     if (a > 0) r(0, 0, W, H, 'rgba(0,0,0,' + a.toFixed(3) + ')');
   }
 
@@ -877,10 +1303,10 @@
   const EVENTS = [
     { t: 3.0, f: chime }, { t: 5.0, f: chime }, { t: 13.0, f: announce },
     { t: 15.8 + 0.6, f: chime }, { t: 15.8 + TC, f: sparkle }, { t: 15.8 + 2.8, f: pop }, { t: 15.8 + 6.0, f: chime },
-  ];
+  ].map(ev => ({ t: ev.t + PRE - M0, f: ev.f }));
 
   // ---------- DOM / oynatıcı ----------
-  let root = null, raf = 0, running = false, done = false, prevOverflow = '';
+  let root = null, raf = 0, running = false, done = false, prevOverflow = '', music = null;
   const CSS = `
 #metro-intro{position:fixed;inset:0;z-index:2147483000;background:#000;display:flex;align-items:center;justify-content:center;transition:opacity .6s ease}
 #metro-intro canvas{width:min(100vw,calc(100vh*16/9));height:min(100vh,calc(100vw*9/16));image-rendering:crisp-edges;image-rendering:pixelated;display:block}
@@ -895,6 +1321,16 @@
     try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {}
     try { if (actx) actx.close(); } catch (e) {}
     actx = null; rumbleGain = null;
+    if (music) {                                      // müziği 0.6 sn'de kısıp durdur
+      const m = music, v0 = m.volume, t0 = performance.now();
+      const fade = () => {
+        const k = Math.min(1, (performance.now() - t0) / 600);
+        m.volume = v0 * (1 - k);
+        if (k < 1) requestAnimationFrame(fade); else m.pause();
+      };
+      fade();
+      music = null;
+    }
     if (root) {
       root.style.opacity = '0';
       const el = root;
@@ -925,12 +1361,28 @@
     document.body.appendChild(root);
     prevOverflow = document.documentElement.style.overflow;
     document.documentElement.style.overflow = 'hidden';
-    ctx = root.querySelector('canvas').getContext('2d');
+    ctx = root.querySelector('canvas').getContext('2d', { willReadFrequently: true });
     ctx.imageSmoothingEnabled = false;
 
-    // Ses şimdilik kapalı: "SESİ AÇ" düğmesi yok, soundOn false kalır.
     root.querySelector('.mi-skip').addEventListener('click', finish);
     window.addEventListener('keydown', onKey);
+
+    // Müzik (CFG.music): animasyonla birlikte başlatılmaya çalışılır. Tarayıcı kullanıcı etkileşimi
+    // olmadan sese izin vermezse "SESİ AÇ" düğmesi çıkar; tıklanınca müzik animasyonun o anki
+    // saniyesinden başlar. Sentez sesler (soundOn) kapalı kalır.
+    let elapsed = 0;                                  // animasyonun gerçek saniyesi: müzik buna hizalanır
+    if (CFG.music) {
+      music = new Audio(CFG.music);
+      music.preload = 'auto';
+      const start = () => { music.currentTime = elapsed; return music.play(); };
+      start().catch(() => {
+        if (done) return;
+        const b = document.createElement('button');
+        b.className = 'mi-btn mi-sound'; b.type = 'button'; b.textContent = '🔊 SESİ AÇ';
+        b.addEventListener('click', () => { start().catch(() => {}); b.remove(); });
+        root.appendChild(b);
+      });
+    }
 
     let t = 0, last = null;
     const loop = now => {
@@ -938,10 +1390,12 @@
       if (last === null) last = now;
       const dt = Math.min(0.1, (now - last) / 1000) * CFG.speed;
       last = now;
+      elapsed += dt;
+      if (music && !music.paused && Math.abs(music.currentTime - elapsed) > 0.25) music.currentTime = elapsed;
       const prev = t; t += dt * pace(t);
       renderFrame(Math.min(t, TOTAL));
       for (const ev of EVENTS) if (prev < ev.t && t >= ev.t) ev.f();
-      if (rumbleGain && actx) rumbleGain.gain.setTargetAtTime(soundOn ? rumbleLevel(t) * 0.35 : 0, actx.currentTime, 0.08);
+      if (rumbleGain && actx) rumbleGain.gain.setTargetAtTime(soundOn ? rumbleLevel(mainT(t)) * 0.35 : 0, actx.currentTime, 0.08);
       if (t >= TOTAL - 0.6) { finish(); return; }
       raf = requestAnimationFrame(loop);
     };

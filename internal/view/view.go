@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"html/template"
 	"log"
+	"mime"
 	"net/http"
 
 	"github.com/rabizd/alumni/internal/model"
@@ -40,6 +41,10 @@ var staticFiles embed.FS
 // Static serves the files in static/ at the same path, e.g.
 // /static/img/campus-1.jpg.
 var Static = http.FileServerFS(staticFiles)
+
+// The server image has no system MIME table, so Go would send the intro music
+// as application/octet-stream, which some browsers refuse to play.
+func init() { _ = mime.AddExtensionType(".m4a", "audio/mp4") }
 
 // HTML renders one page from templates/ with the given status code. data is
 // what the page shows; pages that show nothing take nil.
