@@ -92,12 +92,13 @@
   .strip .item b{ display:block; font-weight:500; font-size:15px; }
   .strip .item small{ display:block; font-size:13px; color:rgba(244,236,226,0.7); margin-top:2px; }
 
-  /* --- the turning disk: a video of the disk turning, filling the screen while the stage sticks;
-     the scroll moves the video's playhead, and the caption steps once per third of the turn --- */
+  /* --- the turning disk: a pixel-art drawing of the seal on its concrete block (static/js/seal.js),
+     filling the screen while the stage sticks; the scroll turns the seal one full turn,
+     and the caption steps once per third of the turn --- */
   .turn{ height:240vh; position:relative; background:var(--ink); color:var(--cream); }
   .turn .stage{ position:sticky; top:0; height:100vh; overflow:hidden; }
   .turn .window{ position:absolute; inset:0; overflow:hidden; background:var(--ink); }
-  .turn video{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .turn canvas.seal{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; image-rendering:pixelated; }
   .turn .window::after{ content:''; position:absolute; inset:0; pointer-events:none;
     background:linear-gradient(0deg, rgba(24,16,14,0.85) 0%, rgba(24,16,14,0) 45%); }
   .turn .steps{ position:absolute; left:0; right:0; bottom:64px; }
@@ -241,8 +242,8 @@
 <section class="turn" id="disk" data-step="0" aria-label="Kampüsteki dönen mühür">
   <div class="stage">
     <div class="window">
-      <video src="/static/video/disk.mp4" poster="/static/img/disk-poster.jpg" muted playsinline preload="auto"
-        aria-label="Rektörlük binasının önünde beton bir blok; içindeki taş disk, üzerinde İstanbul Üniversitesi mührüyle kendi ekseninde dönüyor"></video>
+      <canvas class="seal" width="320" height="180" role="img"
+        aria-label="Rektörlük binasının önünde beton bir blok; içindeki bronz disk, üzerinde İstanbul Üniversitesi mührüyle kendi ekseninde dönüyor"></canvas>
     </div>
     <div class="steps">
       <div class="wrap">
@@ -345,6 +346,7 @@
   </div>
 </footer>
 
+<script src="/static/js/seal.js"></script>
 <script>
   // The strip slides by moving its track left by half its width, so it needs a second,
   // hidden copy of the items to loop without a gap. Skipped when motion is reduced.
@@ -358,26 +360,26 @@
     track.classList.add('moving');
   })();
 
-  // The turning disk. p is the scroll progress through the band (0 → 1); it moves the video's
-  // playhead, so the disk turns as far as the visitor scrolls, both ways.
-  // The caption steps once per third of the turn.
+  // The turning disk. turn is the scroll progress through the band (0 → 1); the pixel seal
+  // (static/js/seal.js) turns that far, both ways. The caption steps once per third of the turn.
+  // With reduced motion the seal is drawn once, facing front, with the first caption.
   (function(){
     var sec = document.getElementById('disk');
-    if (!sec || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    var video = sec.querySelector('video');
+    var cv = sec && sec.querySelector('canvas.seal');
+    if (!cv || !window.Seal) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches){ Seal.draw(cv, 0); return; }
     var counter = sec.querySelector('.counter .n');
     var queued = false;
     function update(){
       queued = false;
       var span = sec.offsetHeight - window.innerHeight;
       var turn = span > 0 ? Math.min(1, Math.max(0, -sec.getBoundingClientRect().top / span)) : 1;
-      if (video.duration) video.currentTime = turn * (video.duration - 0.05);
+      Seal.draw(cv, turn);
       var step = Math.min(2, Math.floor(turn * 3));
       if (sec.dataset.step !== String(step)){ sec.dataset.step = step; counter.textContent = '0' + (step + 1); }
     }
     window.addEventListener('scroll', function(){ if (!queued){ queued = true; requestAnimationFrame(update); } }, { passive:true });
     window.addEventListener('resize', update);
-    video.addEventListener('loadedmetadata', update);
     update();
   })();
 </script>
