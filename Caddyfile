@@ -1,0 +1,14 @@
+# Production only (docker-compose.prod.yml). Caddy gets and renews the HTTPS
+# certificate for SITE_ADDRESS by itself.
+{$SITE_ADDRESS} {
+	# The JSON API has no login check (kept open for the Postman collection),
+	# so it stays closed on the live site; only the health check is reachable.
+	@api {
+		path /api/*
+		not path /api/health
+	}
+	respond @api 404
+
+	encode gzip
+	reverse_proxy app:{$APP_PORT}
+}

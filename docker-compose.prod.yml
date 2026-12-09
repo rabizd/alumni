@@ -1,0 +1,28 @@
+# The live server: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# Docker opens published ports past the firewall, so only Caddy (80/443) is
+# published here; the app and the database are reachable only inside Compose.
+services:
+  app:
+    ports: !reset []
+
+  db:
+    ports: !reset []
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
+      APP_PORT: ${APP_PORT}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data # the certificate; kept across restarts
+    depends_on:
+      - app
+    restart: unless-stopped
+
+volumes:
+  caddy-data:

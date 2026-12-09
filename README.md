@@ -32,6 +32,7 @@
 - [Open Design Questions](#open-design-questions)
 - [Getting Started](#getting-started)
 - [Configuration](#configuration)
+- [Deploy](#deploy)
 - [Project Structure (MVC)](#project-structure-mvc)
   - [Layers](#layers)
 - [Roadmap](#roadmap)
@@ -575,6 +576,25 @@ show up in `docker inspect` and in logs; a secret file does not.
 > `.dockerignore` keeps both out of the image. Only `.env.example` belongs in version control.
 
 *Planned:* `REDIS_URL` for sessions and `JWT_SECRET` for signing tokens.
+
+## Deploy
+
+The live site runs on a Hetzner Cloud server (Ubuntu 24.04, Helsinki) at
+https://2-29-209-48.sslip.io — sslip.io turns the IP into a name, so Caddy can get
+an HTTPS certificate without a domain of our own.
+
+`docker-compose.prod.yml` adds [Caddy](Caddyfile) in front of the app and closes
+the app and database ports, so only 80/443 are open (Docker opens published ports
+past the firewall). Caddy also closes `/api/*` except `/api/health`: the JSON API
+has no login check. On the server, in `/opt/alumni`:
+
+```bash
+git pull
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
+
+`.env` and `secrets/` are copied to the server by hand; there `.env` also has
+`SITE_ADDRESS=2-29-209-48.sslip.io` and `APP_URL=https://2-29-209-48.sslip.io`.
 
 ## Project Structure (MVC)
 

@@ -2,6 +2,8 @@ package controller
 
 import (
 	"net/http"
+	"os"
+	"strings"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -53,13 +55,15 @@ func (AuthController) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// HttpOnly: page scripts cannot read the cookie. SameSite=Lax: other
-	// sites cannot send it along with a form they post here.
+	// sites cannot send it along with a form they post here. Secure on the
+	// live site (APP_URL is https): never sent over plain http.
 	http.SetCookie(w, &http.Cookie{
 		Name:     middleware.SessionCookie,
 		Value:    token,
 		Path:     "/",
 		MaxAge:   int(model.SessionLength.Seconds()),
 		HttpOnly: true,
+		Secure:   strings.HasPrefix(os.Getenv("APP_URL"), "https://"),
 		SameSite: http.SameSiteLaxMode,
 	})
 	http.Redirect(w, r, "/main", http.StatusSeeOther)
