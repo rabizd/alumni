@@ -595,6 +595,8 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 
 `.env` and `secrets/` are copied to the server by hand; there `.env` also has
 `SITE_ADDRESS=2-29-209-48.sslip.io` and `APP_URL=https://2-29-209-48.sslip.io`.
+On a fresh server run `chown -R 1000 logs` once: the app runs as uid 1000 and
+must be able to write `logs/error.log`.
 
 ## Project Structure (MVC)
 
