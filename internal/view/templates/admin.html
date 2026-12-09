@@ -37,7 +37,7 @@
     {{range .Users}}
       <tr>
         <td class="num">{{.ID}}</td>
-        <td><a class="name" href="/users/{{.ID}}">{{.Name}}</a></td>
+        <td>{{with index $.Photos .ID}}<img src="{{.}}" alt="" width="36" height="36" loading="lazy" style="border-radius:50%; object-fit:cover; vertical-align:middle; margin-right:10px">{{end}}<a class="name" href="/users/{{.ID}}">{{.Name}}</a></td>
         <td class="muted">{{.Email}}</td>
         <td class="actions" style="text-align:left">
           <form method="post" action="/users/{{.ID}}/role">

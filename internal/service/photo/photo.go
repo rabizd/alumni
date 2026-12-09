@@ -51,8 +51,15 @@ func Setup() error {
 func Enabled() bool { return cld != nil }
 
 // publicID is the photo's name on Cloudinary: one per user, so a new upload
-// replaces the old photo.
-func publicID(userID int) string { return fmt.Sprintf("alumni/users/%d", userID) }
+// replaces the old photo. CLOUDINARY_FOLDER keeps the live site's photos apart
+// from local ones (same account, same user ids): "alumni-live" on the server.
+func publicID(userID int) string {
+	folder := os.Getenv("CLOUDINARY_FOLDER")
+	if folder == "" {
+		folder = "alumni"
+	}
+	return fmt.Sprintf("%s/users/%d", folder, userID)
+}
 
 // Upload stores the image as the user's photo, cropped to 400×400 around the
 // face, and returns its https address.

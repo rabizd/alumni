@@ -4,11 +4,14 @@
 
 **A social network for Istanbul University graduates — part directory, part feed, entirely closed to everyone else.**
 
+[![Live](https://img.shields.io/badge/live-2--29--209--48.sslip.io-brightgreen)](https://2-29-209-48.sslip.io)
 [![Status](https://img.shields.io/badge/status-early%20development-orange)](https://github.com/rabizd/alumni)
 [![Go](https://img.shields.io/badge/backend-Go-00ADD8?logo=go&logoColor=white)](https://go.dev)
 [![PostgreSQL](https://img.shields.io/badge/database-PostgreSQL-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org)
 [![Redis](https://img.shields.io/badge/cache-Redis-DC382D?logo=redis&logoColor=white)](https://redis.io)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+**🟢 Live:** **https://2-29-209-48.sslip.io** — online since 9 December 2026 ([how it is deployed](#deploy))
 
 </div>
 
@@ -594,7 +597,9 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
 
 `.env` and `secrets/` are copied to the server by hand; there `.env` also has
-`SITE_ADDRESS=2-29-209-48.sslip.io` and `APP_URL=https://2-29-209-48.sslip.io`.
+`SITE_ADDRESS=2-29-209-48.sslip.io`, `APP_URL=https://2-29-209-48.sslip.io` and
+`CLOUDINARY_FOLDER=alumni-live` (local and live share one Cloudinary account and
+the same user ids, so live photos live in their own folder).
 On a fresh server run `chown -R 1000 logs` once: the app runs as uid 1000 and
 must be able to write `logs/error.log`.
 

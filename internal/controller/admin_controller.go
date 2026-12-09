@@ -23,6 +23,7 @@ type AdminController struct{}
 type adminPage struct {
 	RoleCounts    map[string]int
 	Users         []model.User
+	Photos        map[int]string // user id -> profile photo address
 	Postings      []model.JobPosting
 	Announcements []model.Announcement
 	Applications  int
@@ -73,7 +74,8 @@ func renderAdmin(w http.ResponseWriter, r *http.Request, status int, page adminP
 	postings, err2 := model.JobPostings.List()
 	announcements, err3 := model.Announcements.List()
 	applications, err4 := model.Applications.List()
-	if err := errors.Join(err1, err2, err3, err4); err != nil {
+	photos, err5 := model.Users.PhotoURLs()
+	if err := errors.Join(err1, err2, err3, err4, err5); err != nil {
 		dbError(w, err)
 		return
 	}
@@ -83,6 +85,7 @@ func renderAdmin(w http.ResponseWriter, r *http.Request, status int, page adminP
 		page.RoleCounts[u.Role]++
 	}
 	page.Users, page.Postings, page.Announcements = users, postings, announcements
+	page.Photos = photos
 	page.Applications, page.Roles = len(applications), model.Roles
 	view.HTML(w, r, status, "admin.html", page)
 }

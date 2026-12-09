@@ -269,6 +269,24 @@ func (s *UserStore) PhotoURL(id int) (string, error) {
 	return url, err
 }
 
+// PhotoURLs returns every user's photo address by user id (users with a photo only).
+func (s *UserStore) PhotoURLs() (map[int]string, error) {
+	rows, err := db.Query(context.Background(), "SELECT id, photo_url FROM users WHERE photo_url <> ''")
+	if err != nil {
+		return nil, err
+	}
+	urls := map[int]string{}
+	for rows.Next() {
+		var id int
+		var url string
+		if err := rows.Scan(&id, &url); err != nil {
+			return nil, err
+		}
+		urls[id] = url
+	}
+	return urls, rows.Err()
+}
+
 // SetPhotoURL saves the address of the user's profile photo; '' removes it.
 func (s *UserStore) SetPhotoURL(id int, url string) error {
 	_, err := db.Exec(context.Background(), "UPDATE users SET photo_url = $1 WHERE id = $2", url, id)

@@ -25,6 +25,8 @@ services:
       SMTP_PASSWORD_FILE: /run/secrets/smtp_password
       # Profile photos on Cloudinary (outside service). An empty file: upload is off.
       CLOUDINARY_URL_FILE: /run/secrets/cloudinary_url
+      # Cloudinary folder; the live server uses alumni-live so local tests never touch its photos
+      CLOUDINARY_FOLDER: ${CLOUDINARY_FOLDER:-alumni}
     volumes:
       - ./logs:/app/logs # logs/error.log shows up next to the code
     secrets:
