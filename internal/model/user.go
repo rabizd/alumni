@@ -20,11 +20,12 @@ type User struct {
 	Department     string `json:"department"`
 	StartYear      int    `json:"startYear"`
 	GraduationYear int    `json:"graduationYear"`
-	// DoubleMajor (ÇAP), Minor (yandal) and Advisor (danışman) are optional;
-	// "" means none.
-	DoubleMajor string `json:"doubleMajor"`
-	Minor       string `json:"minor"`
-	Advisor     string `json:"advisor"`
+	// DoubleMajor (ÇAP), Minor (yandal), Advisor (the ÇAP danışmanı) and
+	// DepartmentAdvisor (the main department's danışman) are optional; "" means none.
+	DoubleMajor       string `json:"doubleMajor"`
+	Minor             string `json:"minor"`
+	Advisor           string `json:"advisor"`
+	DepartmentAdvisor string `json:"departmentAdvisor"`
 	// PrepExempt is true when the user was exempt from the English prep year.
 	PrepExempt bool `json:"prepExempt"`
 	// Role is what the user may do: member, graduate or admin. The database
@@ -65,6 +66,7 @@ func (u *User) Validate() error {
 	u.DoubleMajor = strings.TrimSpace(u.DoubleMajor)
 	u.Minor = strings.TrimSpace(u.Minor)
 	u.Advisor = strings.TrimSpace(u.Advisor)
+	u.DepartmentAdvisor = strings.TrimSpace(u.DepartmentAdvisor)
 
 	thisYear := time.Now().Year()
 	switch {
@@ -93,15 +95,16 @@ func (u *User) Validate() error {
 // mention name at all" (nil), which is the whole difference between PATCH
 // and PUT.
 type UserPatch struct {
-	Name           *string `json:"name"`
-	Email          *string `json:"email"`
-	Department     *string `json:"department"`
-	StartYear      *int    `json:"startYear"`
-	GraduationYear *int    `json:"graduationYear"`
-	DoubleMajor    *string `json:"doubleMajor"`
-	Minor          *string `json:"minor"`
-	Advisor        *string `json:"advisor"`
-	PrepExempt     *bool   `json:"prepExempt"`
+	Name              *string `json:"name"`
+	Email             *string `json:"email"`
+	Department        *string `json:"department"`
+	StartYear         *int    `json:"startYear"`
+	GraduationYear    *int    `json:"graduationYear"`
+	DoubleMajor       *string `json:"doubleMajor"`
+	Minor             *string `json:"minor"`
+	Advisor           *string `json:"advisor"`
+	DepartmentAdvisor *string `json:"departmentAdvisor"`
+	PrepExempt        *bool   `json:"prepExempt"`
 }
 
 // Validate rejects a patch that would change nothing. The field rules are
@@ -142,6 +145,9 @@ func (u User) Apply(p UserPatch) User {
 	if p.Advisor != nil {
 		u.Advisor = *p.Advisor
 	}
+	if p.DepartmentAdvisor != nil {
+		u.DepartmentAdvisor = *p.DepartmentAdvisor
+	}
 	if p.PrepExempt != nil {
 		u.PrepExempt = *p.PrepExempt
 	}
@@ -155,12 +161,12 @@ type UserStore struct{}
 
 var Users = &UserStore{}
 
-const userColumns = "id, name, email, department, start_year, graduation_year, double_major, minor, advisor, prep_exempt, role"
+const userColumns = "id, name, email, department, start_year, graduation_year, double_major, minor, advisor, prep_exempt, role, department_advisor"
 
 func scanUser(row interface{ Scan(...any) error }) (User, error) {
 	var u User
 	err := row.Scan(&u.ID, &u.Name, &u.Email, &u.Department, &u.StartYear, &u.GraduationYear,
-		&u.DoubleMajor, &u.Minor, &u.Advisor, &u.PrepExempt, &u.Role)
+		&u.DoubleMajor, &u.Minor, &u.Advisor, &u.PrepExempt, &u.Role, &u.DepartmentAdvisor)
 	return u, err
 }
 
@@ -185,9 +191,9 @@ func (s *UserStore) List() ([]User, error) {
 // Add stores the user. The database gives it the next id.
 func (s *UserStore) Add(u User) (User, error) {
 	return scanUser(db.QueryRow(context.Background(),
-		`INSERT INTO users (name, email, department, start_year, graduation_year, double_major, minor, advisor, prep_exempt)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING `+userColumns,
-		u.Name, u.Email, u.Department, u.StartYear, u.GraduationYear, u.DoubleMajor, u.Minor, u.Advisor, u.PrepExempt))
+		`INSERT INTO users (name, email, department, start_year, graduation_year, double_major, minor, advisor, prep_exempt, department_advisor)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING `+userColumns,
+		u.Name, u.Email, u.Department, u.StartYear, u.GraduationYear, u.DoubleMajor, u.Minor, u.Advisor, u.PrepExempt, u.DepartmentAdvisor))
 }
 
 // Find returns the user with the given id. The bool reports whether it existed.
@@ -207,9 +213,9 @@ func (s *UserStore) Remove(id int) (bool, error) {
 func (s *UserStore) Replace(id int, u User) (User, bool, error) {
 	return foundUser(scanUser(db.QueryRow(context.Background(),
 		`UPDATE users SET name = $1, email = $2, department = $3, start_year = $4, graduation_year = $5,
-		 double_major = $6, minor = $7, advisor = $8, prep_exempt = $9
-		 WHERE id = $10 RETURNING `+userColumns,
-		u.Name, u.Email, u.Department, u.StartYear, u.GraduationYear, u.DoubleMajor, u.Minor, u.Advisor, u.PrepExempt, id)))
+		 double_major = $6, minor = $7, advisor = $8, prep_exempt = $9, department_advisor = $10
+		 WHERE id = $11 RETURNING `+userColumns,
+		u.Name, u.Email, u.Department, u.StartYear, u.GraduationYear, u.DoubleMajor, u.Minor, u.Advisor, u.PrepExempt, u.DepartmentAdvisor, id)))
 }
 
 // foundUser turns "no row" into found=false instead of an error.
@@ -231,9 +237,9 @@ func (s *UserStore) EmailTaken(email string) (bool, error) {
 // Register stores a new user together with the bcrypt hash of their password.
 func (s *UserStore) Register(u User, passwordHash string) (User, error) {
 	return scanUser(db.QueryRow(context.Background(),
-		`INSERT INTO users (name, email, department, start_year, graduation_year, double_major, minor, advisor, prep_exempt, password_hash)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING `+userColumns,
-		u.Name, u.Email, u.Department, u.StartYear, u.GraduationYear, u.DoubleMajor, u.Minor, u.Advisor, u.PrepExempt, passwordHash))
+		`INSERT INTO users (name, email, department, start_year, graduation_year, double_major, minor, advisor, prep_exempt, password_hash, department_advisor)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING `+userColumns,
+		u.Name, u.Email, u.Department, u.StartYear, u.GraduationYear, u.DoubleMajor, u.Minor, u.Advisor, u.PrepExempt, passwordHash, u.DepartmentAdvisor))
 }
 
 // SetRole changes the role of the user with the given id. The bool reports
@@ -259,7 +265,7 @@ func roleRank(r string) int {
 	return 0
 }
 
-// PhotoURL returns the address of the user's profile photo, '' when there is none.
+// PhotoURL returns the address of the user's profile photo, ” when there is none.
 func (s *UserStore) PhotoURL(id int) (string, error) {
 	var url string
 	err := db.QueryRow(context.Background(), "SELECT photo_url FROM users WHERE id = $1", id).Scan(&url)
@@ -287,7 +293,7 @@ func (s *UserStore) PhotoURLs() (map[int]string, error) {
 	return urls, rows.Err()
 }
 
-// SetPhotoURL saves the address of the user's profile photo; '' removes it.
+// SetPhotoURL saves the address of the user's profile photo; ” removes it.
 func (s *UserStore) SetPhotoURL(id int, url string) error {
 	_, err := db.Exec(context.Background(), "UPDATE users SET photo_url = $1 WHERE id = $2", url, id)
 	return err

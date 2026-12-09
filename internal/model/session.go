@@ -55,7 +55,7 @@ func (s *UserStore) FindForLogin(email string) (User, string, bool, error) {
 		"SELECT "+userColumns+", password_hash FROM users WHERE lower(email) = lower($1) ORDER BY id LIMIT 1", email)
 	var u User
 	err := row.Scan(&u.ID, &u.Name, &u.Email, &u.Department, &u.StartYear, &u.GraduationYear,
-		&u.DoubleMajor, &u.Minor, &u.Advisor, &u.PrepExempt, &u.Role, &hash)
+		&u.DoubleMajor, &u.Minor, &u.Advisor, &u.PrepExempt, &u.Role, &u.DepartmentAdvisor, &hash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, "", false, nil
 	}

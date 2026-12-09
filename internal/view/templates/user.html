@@ -7,10 +7,11 @@
 <dl>
   <dt>E-posta</dt><dd>{{.Email}}</dd>
   <dt>Bölüm</dt><dd>{{.Department}}</dd>
+  <dt>Bölüm danışmanı</dt><dd>{{if .DepartmentAdvisor}}{{.DepartmentAdvisor}}{{else}}belirtilmedi{{end}}</dd>
   <dt>Yıllar</dt><dd>{{.StartYear}} – {{.GraduationYear}}</dd>
   <dt>ÇAP</dt><dd>{{if .DoubleMajor}}{{.DoubleMajor}}{{else}}yok{{end}}</dd>
   <dt>Yandal</dt><dd>{{if .Minor}}{{.Minor}}{{else}}yok{{end}}</dd>
-  <dt>Danışman</dt><dd>{{if .Advisor}}{{.Advisor}}{{else}}belirtilmedi{{end}}</dd>
+  <dt>ÇAP danışmanı</dt><dd>{{if .Advisor}}{{.Advisor}}{{else}}belirtilmedi{{end}}</dd>
   <dt>İng. hazırlık</dt><dd>{{if .PrepExempt}}muaf{{else}}muaf değil{{end}}</dd>
   <dt>Rol</dt><dd>{{template "role_text" .Role}}</dd>
 </dl>

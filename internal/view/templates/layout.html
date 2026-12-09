@@ -167,6 +167,8 @@ stored values into Turkish labels. */}}
   <input type="email" id="email" name="email" value="{{.Email}}" required>
   <label for="department">Okuduğu bölüm</label>
   <input type="text" id="department" name="department" value="{{.Department}}" required>
+  <label for="departmentAdvisor">Bölüm danışmanı <span class="muted">(varsa)</span></label>
+  <input type="text" id="departmentAdvisor" name="departmentAdvisor" value="{{.DepartmentAdvisor}}">
   <div class="pair">
     <div>
       <label for="startYear">Başlangıç yılı</label>
@@ -187,7 +189,7 @@ stored values into Turkish labels. */}}
     <input type="text" id="doubleMajor" name="doubleMajor" value="{{.DoubleMajor}}">
     <label for="minor">Yandal bölümü</label>
     <input type="text" id="minor" name="minor" value="{{.Minor}}">
-    <label for="advisor">Danışman</label>
+    <label for="advisor">ÇAP danışmanı</label>
     <input type="text" id="advisor" name="advisor" value="{{.Advisor}}">
   </fieldset>
 {{end}}

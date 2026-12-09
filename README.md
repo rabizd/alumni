@@ -600,7 +600,9 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 `SITE_ADDRESS=2-29-209-48.sslip.io`, `APP_URL=https://2-29-209-48.sslip.io` and
 `CLOUDINARY_FOLDER=alumni-live` (local and live share one Cloudinary account and
 the same user ids, so live photos live in their own folder).
-On a fresh server run `chown -R 1000 logs` once: the app runs as uid 1000 and
+The app's request log goes to the server's journal, so it survives a rebuild:
+`journalctl CONTAINER_NAME=alumni-app-1 --since today` (`docker compose logs app`
+also still works). On a fresh server run `chown -R 1000 logs` once: the app runs as uid 1000 and
 must be able to write `logs/error.log`.
 
 ## Project Structure (MVC)
@@ -671,7 +673,7 @@ alumni/
 │   │
 │   ├── model/                  # MODEL
 │   │   ├── db.go               #   Connect(): opens the PostgreSQL pool, reads the password from the secret file
-│   │   ├── user.go             #   User (+ department, years, ÇAP, yandal, advisor, prep exemption) + Validate(), UserPatch, UserStore (List/Add/Find/Remove/Replace), Apply()
+│   │   ├── user.go             #   User (+ department, years, ÇAP, yandal, department + ÇAP advisor, prep exemption) + Validate(), UserPatch, UserStore (List/Add/Find/Remove/Replace), Apply()
 │   │   ├── announcement.go     #   Announcement + Validate(), AnnouncementStore (List/Add/Find/Replace/Remove)
 │   │   ├── alumni.go           #   Alumni + Validate(), AlumniStore (List/Add/Find/Replace/Remove)
 │   │   └── health.go           #   Health, the {"status":"ok"} shape
@@ -893,7 +895,8 @@ These trim spaces and enforce the rules below.
 | Graduation year (mezuniyet yılı) | `graduationYear` | required, not before the start year, not in the future |
 | Double major (ÇAP) | `doubleMajor` | optional, empty means none |
 | Minor (yandal) | `minor` | optional, empty means none |
-| Advisor (danışman) | `advisor` | optional |
+| Department advisor (bölüm danışmanı) | `departmentAdvisor` | optional |
+| ÇAP advisor (ÇAP danışmanı) | `advisor` | optional |
 | English prep exemption (İngilizce hazırlık muafiyeti) | `prepExempt` | `true` / `false`; in the HTML form a checkbox |
 
 A PATCH is applied first and the patched user is validated as a whole, so changing only

@@ -191,14 +191,15 @@ func userFromForm(r *http.Request) model.User {
 	startYear, _ := strconv.Atoi(r.FormValue("startYear"))
 	graduationYear, _ := strconv.Atoi(r.FormValue("graduationYear"))
 	return model.User{
-		Name:           r.FormValue("name"),
-		Email:          r.FormValue("email"),
-		Department:     r.FormValue("department"),
-		StartYear:      startYear,
-		GraduationYear: graduationYear,
-		DoubleMajor:    r.FormValue("doubleMajor"),
-		Minor:          r.FormValue("minor"),
-		Advisor:        r.FormValue("advisor"),
-		PrepExempt:     r.FormValue("prepExempt") == "on",
+		Name:              r.FormValue("name"),
+		Email:             r.FormValue("email"),
+		Department:        r.FormValue("department"),
+		StartYear:         startYear,
+		GraduationYear:    graduationYear,
+		DoubleMajor:       r.FormValue("doubleMajor"),
+		Minor:             r.FormValue("minor"),
+		Advisor:           r.FormValue("advisor"),
+		DepartmentAdvisor: r.FormValue("departmentAdvisor"),
+		PrepExempt:        r.FormValue("prepExempt") == "on",
 	}
 }

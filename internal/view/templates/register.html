@@ -24,6 +24,8 @@
   <h2 class="label">2 · Eğitim bilgileri</h2>
   <label for="department">Mezun olduğu bölüm</label>
   <input type="text" id="department" name="department" value="{{.User.Department}}" required>
+  <label for="departmentAdvisor">Bölüm danışmanı <span class="muted">(varsa)</span></label>
+  <input type="text" id="departmentAdvisor" name="departmentAdvisor" value="{{.User.DepartmentAdvisor}}">
   <div class="pair">
     <div>
       <label for="startYear">Başlangıç yılı</label>
@@ -44,7 +46,7 @@
     <input type="text" id="doubleMajor" name="doubleMajor" value="{{.User.DoubleMajor}}">
     <label for="minor">Yandal bölümü</label>
     <input type="text" id="minor" name="minor" value="{{.User.Minor}}">
-    <label for="advisor">Danışman</label>
+    <label for="advisor">ÇAP danışmanı</label>
     <input type="text" id="advisor" name="advisor" value="{{.User.Advisor}}">
   </fieldset>
 

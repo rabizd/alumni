@@ -71,6 +71,7 @@ erDiagram
         TEXT double_major
         TEXT minor
         TEXT advisor
+        TEXT department_advisor
         BOOLEAN prep_exempt
         TEXT password_hash
         TEXT role
@@ -155,7 +156,8 @@ One account on the network. Model: `internal/model/user.go` · API: `/api/users`
 | `graduation_year` | `INTEGER` | no | — | `graduationYear` | mezuniyet yılı |
 | `double_major` | `TEXT` | no | `''` | `doubleMajor` | ÇAP; `''` means none |
 | `minor` | `TEXT` | no | `''` | `minor` | yandal; `''` means none |
-| `advisor` | `TEXT` | no | `''` | `advisor` | danışman; `''` means none |
+| `advisor` | `TEXT` | no | `''` | `advisor` | ÇAP danışmanı; `''` means none |
+| `department_advisor` | `TEXT` | no | `''` | `departmentAdvisor` | the main department's danışman; `''` means none (migration 11) |
 | `prep_exempt` | `BOOLEAN` | no | `false` | `prepExempt` | exempt from the English prep year |
 | `password_hash` | `TEXT` | no | `''` | — (never sent) | bcrypt hash of the password set on `/register`; `''` for users created any other way |
 | `role` | `TEXT` | no | `'member'` | `role` (read-only) | `member` (not verified yet), `graduate` (verified), `admin`; a `CHECK` constraint refuses any other value. Changed only by `POST /users/{id}/role` |

@@ -4,6 +4,10 @@
 services:
   app:
     ports: !reset []
+    # The server's journal keeps the request log when the container is
+    # recreated (Docker's own log goes with it): journalctl CONTAINER_NAME=alumni-app-1
+    logging:
+      driver: journald
 
   db:
     ports: !reset []

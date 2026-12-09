@@ -81,8 +81,11 @@ func (f *Factory) User() model.User {
 	if f.r.Intn(3) == 0 {
 		u.Minor = f.pick(departments)
 	}
-	if f.r.Intn(2) == 0 {
+	if u.DoubleMajor != "" && f.r.Intn(2) == 0 {
 		u.Advisor = "Prof. Dr. " + f.name()
+	}
+	if f.r.Intn(2) == 0 {
+		u.DepartmentAdvisor = "Doç. Dr. " + f.name()
 	}
 	return u
 }

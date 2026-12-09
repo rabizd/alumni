@@ -7,9 +7,10 @@
 <dl>
   <dt>E-posta</dt><dd>{{.User.Email}}</dd>
   <dt>Bölüm</dt><dd>{{.User.Department}}</dd>
+  <dt>Bölüm danışmanı</dt><dd>{{if .User.DepartmentAdvisor}}{{.User.DepartmentAdvisor}}{{else}}belirtilmedi{{end}}</dd>
   <dt>ÇAP</dt><dd>{{if .User.DoubleMajor}}{{.User.DoubleMajor}}{{else}}yok{{end}}</dd>
   <dt>Yandal</dt><dd>{{if .User.Minor}}{{.User.Minor}}{{else}}yok{{end}}</dd>
-  <dt>Danışman</dt><dd>{{if .User.Advisor}}{{.User.Advisor}}{{else}}belirtilmedi{{end}}</dd>
+  <dt>ÇAP danışmanı</dt><dd>{{if .User.Advisor}}{{.User.Advisor}}{{else}}belirtilmedi{{end}}</dd>
 </dl>
 <div class="row">
   <a class="btn" href="/users/{{.User.ID}}/edit">Bilgilerimi düzenle</a>
