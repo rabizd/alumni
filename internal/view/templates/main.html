@@ -100,17 +100,32 @@
   .turn .window{ position:absolute; inset:0; overflow:hidden; background:var(--ink); }
   .turn canvas.seal{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; image-rendering:pixelated; }
   .turn .window::after{ content:''; position:absolute; inset:0; pointer-events:none;
-    background:linear-gradient(0deg, rgba(24,16,14,0.85) 0%, rgba(24,16,14,0) 45%); }
-  .turn .steps{ position:absolute; left:0; right:0; bottom:64px; }
+    background:linear-gradient(0deg, var(--ink) 0%, rgba(33,28,24,0.7) 30%, rgba(33,28,24,0) 60%),
+      linear-gradient(90deg, rgba(33,28,24,0.55) 0%, rgba(33,28,24,0) 55%); }
+  /* the way in: the hero's dark fades into the scene and scrolls away with the section top;
+     the way out: the scene ends in ink and the next band fades from ink to paper */
+  .turn::before{ content:''; position:absolute; left:0; right:0; top:0; height:45vh; z-index:1; pointer-events:none;
+    background:linear-gradient(180deg, #18100e 0%, rgba(24,16,14,0.55) 35%, rgba(24,16,14,0) 100%); }
+  .turn + .band{ padding-top:224px; background:linear-gradient(180deg, var(--ink) 0, var(--paper) 200px); }
+  .turn .steps{ position:absolute; left:0; right:0; bottom:10vh; }
   .turn .steps .wrap{ display:block; height:auto; }
-  .turn .counter{ display:block; color:var(--gold-light); margin-bottom:16px; font-variant-numeric:tabular-nums; }
+  .turn .counter{ display:block; color:var(--gold-light); margin-bottom:20px; font-size:14px; font-variant-numeric:tabular-nums; }
   .turn .step-box{ display:grid; }
-  .turn .step{ grid-area:1 / 1; max-width:30rem; opacity:0; transform:translateY(16px);
+  .turn .step{ grid-area:1 / 1; max-width:52rem; opacity:0; transform:translateY(16px); text-shadow:0 2px 28px rgba(24,16,14,0.6);
     transition:opacity .8s var(--ease), transform .8s var(--ease); }
   .turn[data-step="0"] .step:nth-child(1), .turn[data-step="1"] .step:nth-child(2), .turn[data-step="2"] .step:nth-child(3){ opacity:1; transform:none; }
-  .turn .step p.big{ margin:0; font:400 clamp(36px, 5.5vw, 60px)/1.02 var(--serif); }
+  .turn .step p.big{ margin:0; font:400 clamp(52px, 7.5vw, 112px)/1 var(--serif); }
   .turn .step p.big em{ color:var(--gold-light); }
-  .turn .step p.small{ margin:12px 0 0; font-size:17px; line-height:1.55; color:rgba(244,236,226,0.85); }
+  .turn .step p.small{ margin:20px 0 0; max-width:38rem; font-size:clamp(19px, 1.6vw, 23px); line-height:1.55; color:rgba(244,236,226,0.92); }
+  /* phones: the wide scene would be cropped to a slice of the seal, so it is shown whole
+     (wider than the screen, edges faded) with the caption right under it */
+  @media (max-width:700px){
+    .turn canvas.seal{ inset:auto; top:12vh; left:50%; width:160vw; height:auto; transform:translateX(-50%);
+      -webkit-mask-image:linear-gradient(180deg, transparent 0%, #000 18%, #000 80%, transparent 100%);
+              mask-image:linear-gradient(180deg, transparent 0%, #000 18%, #000 80%, transparent 100%); }
+    .turn .steps{ top:calc(12vh + 90vw - 24px); bottom:auto; }
+    .turn + .band{ padding-top:160px; background:linear-gradient(180deg, var(--ink) 0, var(--paper) 120px); }
+  }
 
   /* --- section heads --- */
   .head{ display:grid; gap:12px; margin-bottom:48px; max-width:44rem; }
@@ -165,7 +180,6 @@
     .hero p.lede{ font-size:16px; }
     .strip .tag{ display:none; }
     .head h2, .maroon h2{ font-size:28px; }
-    .turn .steps{ bottom:40px; }
     .ledger li{ grid-template-columns:40px 1fr; }
     .ledger h3{ font-size:20px; }
     .stats{ grid-template-columns:1fr 1fr; row-gap:32px; }
