@@ -15,11 +15,10 @@ import (
 // because HTML forms can only send GET and POST.
 type GraduateController struct{}
 
-// graduateList is what graduates.html needs: the graduates, and an empty one
-// for the create form under the list.
+// graduateList is what graduates.html needs: the verified graduates, that is
+// the users with the graduate role (admins included).
 type graduateList struct {
-	Graduates []model.Alumni
-	New       model.Alumni
+	Graduates []model.User
 }
 
 // graduateForm is what graduate_form.html needs.
@@ -30,15 +29,22 @@ type graduateForm struct {
 	Error    string
 }
 
-// Index: GET /graduates -> the list page, with a create form
+// Index: GET /graduates -> the directory of verified graduates. The old
+// alumni table (/graduates/{id}, /api/alumni) is no longer listed here: the
+// network's graduates are its users, made graduates in /admin.
 func (GraduateController) Index(w http.ResponseWriter, r *http.Request) {
-	list, err := model.Graduates.List()
+	users, err := model.Users.List()
 	if err != nil {
 		dbError(w, err)
 		return
 	}
-
-	view.HTML(w, r, http.StatusOK, "graduates.html", graduateList{Graduates: list})
+	var page graduateList
+	for _, u := range users {
+		if u.HasRole(model.RoleGraduate) {
+			page.Graduates = append(page.Graduates, u)
+		}
+	}
+	view.HTML(w, r, http.StatusOK, "graduates.html", page)
 }
 
 // Show: GET /graduates/{id} -> one graduate's page, or 404

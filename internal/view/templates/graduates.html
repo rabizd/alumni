@@ -6,31 +6,19 @@
 </header>
 {{if .Graduates}}
 <table>
-  <thead><tr><th>Ad</th><th>Bölüm</th><th>Mezuniyet</th><th></th></tr></thead>
+  <thead><tr><th>Ad</th><th>Bölüm</th><th>Mezuniyet</th></tr></thead>
   <tbody>
   {{range .Graduates}}
     <tr>
-      <td><a class="name" href="/graduates/{{.ID}}">{{.Name}}</a></td>
+      <td><a class="name" href="/users/{{.ID}}">{{.Name}}</a></td>
       <td class="muted">{{.Department}}</td>
       <td class="num">{{if .GraduationYear}}{{.GraduationYear}}{{end}}</td>
-      <td class="actions">
-        <a class="btn ghost" href="/graduates/{{.ID}}/edit">Düzenle</a>
-        <form method="post" action="/graduates/{{.ID}}/delete">
-          <button class="ghost" type="submit">Sil</button>
-        </form>
-      </td>
     </tr>
   {{end}}
   </tbody>
 </table>
 {{else}}
-<p class="empty">Henüz mezun yok.</p>
+<p class="empty">Henüz doğrulanmış mezun yok.</p>
 {{end}}
-<section class="add">
-  <h2>Yeni mezun</h2>
-  <form method="post" action="/graduates">
-    {{template "graduate_fields" .New}}
-    <button type="submit">Ekle</button>
-  </form>
-</section>
+<p class="muted">Listede, mezuniyeti doğrulanmış üyeler görünür. Doğrulama yönetim panelinden yapılır.</p>
 {{template "page_bottom"}}

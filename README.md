@@ -186,8 +186,8 @@ so they survive a restart and `docker compose down`.
 | `GET /alumni` | every graduate, as a JSON array |
 | `POST /alumni` | creates a graduate; `201` with the assigned id |
 | `GET /alumni/{id}`, `PUT /alumni/{id}`, `DELETE /alumni/{id}` | one graduate; replace name, department and year; delete (`204`) |
-| `GET /graduates` | HTML page listing every graduate, with edit and delete buttons and a create form |
-| `GET /graduates/new`, `GET /graduates/{id}`, `GET /graduates/{id}/edit` | empty form, one graduate, edit form |
+| `GET /graduates` | the directory: users with the graduate role (admins included), linking to `/users/{id}` |
+| `GET /graduates/new`, `GET /graduates/{id}`, `GET /graduates/{id}/edit` | the old `alumni` table (coursework): empty form, one record, edit form |
 | `POST /graduates`, `POST /graduates/{id}`, `POST /graduates/{id}/delete` | create, save an edit, delete; each redirects (`303`) |
 | `GET /map` | *Mezunlar nerede?*: a dot-matrix world map where cities glow brighter the more graduates work there, with region buttons, sector / year / search filters and a side panel listing a city's graduates. Still on sample data (`static/js/alumni-map-sample.js`), because the `alumni` table has no city or employer yet |
 | `GET /hello`, `GET /hello/{name}` | greeting, from the lecture exercises |
@@ -698,7 +698,7 @@ alumni/
 │   │       ├── announcements.html #  announcement list + create form
 │   │       ├── announcement.html #   one announcement
 │   │       ├── announcement_form.html # create and edit form
-│   │       ├── graduates.html  #     graduate list + create form
+│   │       ├── graduates.html  #     directory of graduate-role users
 │   │       ├── graduate.html   #     one graduate
 │   │       ├── graduate_form.html # create and edit form
 │   │       ├── users.html      #     user list
