@@ -11,9 +11,9 @@ import (
 var (
 	sampleUsers = []model.User{
 		{Name: "Ayşe Yılmaz", Email: "ayse@example.com", Department: "Bilgisayar Mühendisliği",
-			StartYear: 2017, GraduationYear: 2021, DoubleMajor: "Matematik", Advisor: "Prof. Dr. Ahmet Kaya", PrepExempt: true},
+			StartYear: 2017, GraduationYear: 2021, DoubleMajor: "Matematik", Advisor: "Prof. Dr. Ahmet Kaya", DepartmentAdvisor: "Doç. Dr. Zeynep Arslan", PrepExempt: true},
 		{Name: "Mehmet Demir", Email: "mehmet@example.com", Department: "Hukuk",
-			StartYear: 2015, GraduationYear: 2019, Minor: "İşletme"},
+			StartYear: 2015, GraduationYear: 2019, Minor: "İşletme", DepartmentAdvisor: "Prof. Dr. Selim Aydın"},
 	}
 	sampleAnnouncements = []model.Announcement{
 		{Title: "Mezunlar buluşması", Author: "Mezunlar Ofisi",

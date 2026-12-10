@@ -77,7 +77,8 @@ Content-Type: application/json
   "graduationYear": 2022,
   "doubleMajor": "",
   "minor": "Psikoloji",
-  "advisor": "Doç. Dr. Şule Arslan",
+  "advisor": "",
+  "departmentAdvisor": "Doç. Dr. Şule Arslan",
   "prepExempt": false
 }
 
@@ -112,6 +113,7 @@ Content-Type: application/json
   "doubleMajor": "Matematik",
   "minor": "",
   "advisor": "Prof. Dr. Ahmet Kaya",
+  "departmentAdvisor": "Doç. Dr. Zeynep Arslan",
   "prepExempt": true
 }
 

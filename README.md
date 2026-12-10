@@ -895,8 +895,8 @@ These trim spaces and enforce the rules below.
 | Graduation year (mezuniyet yılı) | `graduationYear` | required, not before the start year, not in the future |
 | Double major (ÇAP) | `doubleMajor` | optional, empty means none |
 | Minor (yandal) | `minor` | optional, empty means none |
-| Department advisor (bölüm danışmanı) | `departmentAdvisor` | optional |
-| ÇAP advisor (ÇAP danışmanı) | `advisor` | optional |
+| Department advisor (bölüm danışmanı) | `departmentAdvisor` | required |
+| ÇAP advisor (ÇAP danışmanı) | `advisor` | optional, only with a ÇAP |
 | English prep exemption (İngilizce hazırlık muafiyeti) | `prepExempt` | `true` / `false`; in the HTML form a checkbox |
 
 A PATCH is applied first and the patched user is validated as a whole, so changing only

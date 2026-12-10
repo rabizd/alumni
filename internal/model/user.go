@@ -20,8 +20,9 @@ type User struct {
 	Department     string `json:"department"`
 	StartYear      int    `json:"startYear"`
 	GraduationYear int    `json:"graduationYear"`
-	// DoubleMajor (ÇAP), Minor (yandal), Advisor (the ÇAP danışmanı) and
-	// DepartmentAdvisor (the main department's danışman) are optional; "" means none.
+	// DoubleMajor (ÇAP), Minor (yandal) and Advisor (the ÇAP danışmanı) are
+	// optional; "" means none. DepartmentAdvisor (the main department's danışman)
+	// is required: every student has one.
 	DoubleMajor       string `json:"doubleMajor"`
 	Minor             string `json:"minor"`
 	Advisor           string `json:"advisor"`
@@ -86,6 +87,8 @@ func (u *User) Validate() error {
 		return errors.New("graduationYear cannot be before startYear")
 	case u.GraduationYear > thisYear:
 		return errors.New("graduationYear cannot be in the future")
+	case u.DepartmentAdvisor == "":
+		return errors.New("departmentAdvisor is required")
 	}
 	return nil
 }

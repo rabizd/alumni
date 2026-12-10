@@ -20,26 +20,30 @@ type homePage struct {
 	Graduates, Users, Postings, Announcements int
 	LatestPostings                            []model.JobPosting
 	LatestAnnouncements                       []model.Announcement
-	// GraduateNames scroll on the LED boards of the metro intro. Only signed-in
-	// graduates and admins get them, the same people who may open /graduates.
+	// Graduates counts the verified graduates: users with the graduate role
+	// (admins included). Their names scroll on the LED boards of the metro intro;
+	// only signed-in graduates and admins get them, the same people who may open /graduates.
 	GraduateNames []string
 }
 
 func home(w http.ResponseWriter, r *http.Request) {
 	var p homePage
-	graduates, err1 := model.Graduates.List()
-	users, err2 := model.Users.List()
-	postings, err3 := model.JobPostings.List()
-	announcements, err4 := model.Announcements.List()
-	if err := errors.Join(err1, err2, err3, err4); err != nil {
+	users, err1 := model.Users.List()
+	postings, err2 := model.JobPostings.List()
+	announcements, err3 := model.Announcements.List()
+	if err := errors.Join(err1, err2, err3); err != nil {
 		log.Printf("home page without live data: %v", err)
 	} else {
-		p = homePage{true, len(graduates), len(users), len(postings), len(announcements),
+		var names []string
+		for _, u := range users {
+			if u.HasRole(model.RoleGraduate) {
+				names = append(names, u.Name)
+			}
+		}
+		p = homePage{true, len(names), len(users), len(postings), len(announcements),
 			postings[:min(6, len(postings))], announcements[:min(6, len(announcements))], nil}
 		if u, ok := model.CurrentUser(r.Context()); ok && u.HasRole(model.RoleGraduate) {
-			for _, g := range graduates {
-				p.GraduateNames = append(p.GraduateNames, g.Name)
-			}
+			p.GraduateNames = names
 		}
 	}
 	view.HTML(w, r, http.StatusOK, "main.html", p)

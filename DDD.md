@@ -157,7 +157,7 @@ One account on the network. Model: `internal/model/user.go` · API: `/api/users`
 | `double_major` | `TEXT` | no | `''` | `doubleMajor` | ÇAP; `''` means none |
 | `minor` | `TEXT` | no | `''` | `minor` | yandal; `''` means none |
 | `advisor` | `TEXT` | no | `''` | `advisor` | ÇAP danışmanı; `''` means none |
-| `department_advisor` | `TEXT` | no | `''` | `departmentAdvisor` | the main department's danışman; `''` means none (migration 11) |
+| `department_advisor` | `TEXT` | no | `''` | `departmentAdvisor` | the main department's danışman; required by `Validate()` (the column default `''` is only for rows from before migration 11) |
 | `prep_exempt` | `BOOLEAN` | no | `false` | `prepExempt` | exempt from the English prep year |
 | `password_hash` | `TEXT` | no | `''` | — (never sent) | bcrypt hash of the password set on `/register`; `''` for users created any other way |
 | `role` | `TEXT` | no | `'member'` | `role` (read-only) | `member` (not verified yet), `graduate` (verified), `admin`; a `CHECK` constraint refuses any other value. Changed only by `POST /users/{id}/role` |
